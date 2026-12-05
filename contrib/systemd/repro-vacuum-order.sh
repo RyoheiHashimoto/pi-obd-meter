@@ -68,9 +68,14 @@ for opt in --vacuum-files=2 --vacuum-time=30d; do
 	journalctl -D "$work/j" "$opt" 2>&1 | sed 's/^/  /'
 	echo "Left:"
 	show
-	if ! journalctl -D "$work/j" -q -o cat | grep -q '^boot3 '; then
+	# grep -c reads all input: grep -q could exit early, and with pipefail
+	# a SIGPIPE in journalctl would then read as "boot3 is gone".
+	left=$(journalctl -D "$work/j" -q -o cat | grep -c '^boot3 ' || true)
+	if [ "$left" -eq 0 ]; then
 		echo "=> the newest boot (boot3) was deleted first"
 		status=1
+	else
+		echo "=> the newest boot (boot3) was kept"
 	fi
 done
 exit $status

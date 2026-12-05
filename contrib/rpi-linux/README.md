@@ -9,14 +9,15 @@ mainline に入ったパッチ（`42aa76b3fd92`）を、Raspberry Pi のカー�
 | 項目 | 結果 |
 |---|---|
 | mainline | `42aa76b3fd92` が torvalds/linux にある。コミッタ Johannes Berg、`Acked-by` Arend van Spriel。**どの rc から入ったかは未確認** |
-| `rpi-6.18.y` | 入っていない（`cfg80211.c` の履歴の最初のページに無い） |
-| 当たるか | `rpi-6.18.y`（6.18.66）の `cfg80211.c` に `git apply --check` が通る。75 行ずれるだけ |
+| `rpi-6.18.y` | 入っていない（先頭 `c9052a63b`、2026-12-03 の `cfg80211.c` にこの行が無い） |
+| 当たるか | 下の「出す前に」1 のコマンドそのままで `git am` が通る。75 行ずれるだけ |
 | 前後の文脈 | 関数の引数 `e`、`ifp->drvr`、`bphy_err()` の定義（`debug.h`）が mainline と同じ |
-| ビルド | **まだ**。下の「出す前に」 |
-| 実機 | **まだ**。下の「出す前に」 |
+| ビルド | **通った。** `bcm2711_defconfig`、`ARCH=arm64`、`W=1`（`-Wextra` が効いていることを `.cmd` で確認）、GCC 13.3 のクロス。`cfg80211.o` と brcmfmac の全オブジェクトで警告 0。パッチ無しでも警告 0 なので、増えた警告は無い。`.o` に `connect failed: event %u status %u reason %u` が入っていることも確認。**モジュールのリンク（`.ko`）まではしていない** |
+| 実機 | **まだ**。下の「出す前に」2 |
 
-`rpi-6.18.y` の brcmfmac は今 pelwell が盛んに直している
-（2026-11-19〜11-24 に 5 本。SAE の RSNXE、HT/VHT 能力など）。
+`rpi-6.18.y` の brcmfmac は今 Phil Elwell (pelwell) が盛んに直している
+（作者日付で 2026-11-13〜11-23 に 8 本。外部 SAE 認証、SAE の RSNXE、
+HT/VHT 能力など）。
 
 ## Pi のカーネルではログが間引かれない
 
@@ -39,9 +40,10 @@ if (IS_ENABLED(CONFIG_BRCMDBG) ||
 
 ## 出す前に
 
-1. **ビルドを確かめる。** Mac の Docker（arm64）で `rpi-6.18.y` を取り、
-   パッチを当てて `cfg80211.o` だけ作る。`scripts/verify-brcmfmac-patch.sh` と
-   同じ流れで、取ってくる先とブランチを変えるだけ。
+1. **ビルドを確かめる。** — 2026-12-05 にクラウドで済んだ（上の表）。
+   PR の直前に `rpi-6.18.y` が進んでいたら、同じ手順でもう一度やる。
+   Mac の Docker（arm64）なら下のとおり。x86 の Linux なら
+   `gcc-aarch64-linux-gnu` を入れて `CROSS_COMPILE=aarch64-linux-gnu-` を足す。
 
    パッチは mainline の実物を kernel.org から取る（ここに写しは置かない）。
    `git am` は 75 行のずれをそのまま吸収する。最後の行で、どのコミットから
@@ -100,7 +102,8 @@ its own back-off): the worst boot I have recorded had 48 failures in
 11 minutes, which would be 48 lines.
 
 **Testing.** <ONE OF:>
-- Build-tested: `cfg80211.o` with bcm2711_defconfig, ARCH=arm64, W=1, no warnings.
+- Build-tested on rpi-6.18.y (c9052a63b): brcmfmac objects with
+  bcm2711_defconfig, ARCH=arm64, W=1, GCC 13.3, no new warnings.
 - Run on a Pi 4 (BCM4345/6): a failed join logs
   `connect failed: event 0 status 1 reason 0`.
 ```

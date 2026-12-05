@@ -8,7 +8,7 @@
 
 | メーターで避けていること | WebKit のバグ | 状態 |
 |---|---|---|
-| SVG の子要素に CSS `filter` を付ける（→ SVG の `<filter>` と複製で光らせる） | [246106](https://bugs.webkit.org/show_bug.cgi?id=246106) [Filters] CSS filters are not applied to SVG elements | 2022-10 から NEW、担当なし。Apple 内部にも登録 (InRadar)。テストケースは他の人が添付済み、パッチなし。コメントにある回避策は「ルートの svg に付ける」だけ |
+| SVG の子要素に CSS `filter` を付ける（→ SVG の `<filter>` と複製で光らせる） | [246106](https://bugs.webkit.org/show_bug.cgi?id=246106) [Filters] CSS filters are not applied to SVG elements | 2022-10 から NEW、担当なし。Apple 内部にも登録 (InRadar)。テストケースは他の人が添付済み、パッチなし。コメントにある回避策は「SVG の `<filter>` で書く」（メーターと同じ）と「ルートの svg に付ける」 |
 | SVG の `text` に `text-shadow`（→ 同じ text を下に敷く） | [139810](https://bugs.webkit.org/show_bug.cgi?id=139810) 複数の影が崩れる、[317830](https://bugs.webkit.org/show_bug.cgi?id=317830) stroke 付きで字に穴が開く (2026-06、WPT の失敗の原因) | **Safari は SVG の text-shadow を描いてはいる**（317830 は「影は出るが stroke の部分に穴が開く」という報告で、Safari の描画が添付されている）。メーターの「WebKit 未対応」は古いか WPE だけの話かもしれない |
 | CSS の `d` を transition する | [234227](https://bugs.webkit.org/show_bug.cgi?id=234227) Support CSS d property for SVG | NEW。2025-08 のコメントでは「実装はあるが Speedometer の性能の問題で既定では有効にできない」 |
 

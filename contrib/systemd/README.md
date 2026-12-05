@@ -5,7 +5,9 @@
 
 ## 確かめたこと (2026-12-05)
 
-**ソース（systemd main、2026-12-05 に raw で取得）:**
+**ソース（systemd main、2026-12-05 に raw で取得。同日 `b1bc1f3`（263~rc2）の
+clone でも `journal-vacuum.c` は一字一句同じ、`journal_file_dispose()` の名前の
+付け方も同じ）:**
 
 - `journal_file_dispose()`（`src/libsystemd/sd-journal/journal-file.c`）は、
   中身を見ずに `system@<now(CLOCK_REALTIME)>-<乱数>.journal~` へ改名する。
@@ -25,6 +27,14 @@
 `--vacuum-files=2` でも `--vacuum-time=30d` でも、中身がいちばん新しい
 ファイルが最初に消えた。root も時計の変更も要らない（改名後の名前を
 `journal_file_dispose()` と同じ形で手で付けている）。
+
+**スクリプト自体の確かめ:** boot3 も正しい時計で名前を付けた対照では、
+`--vacuum-files=2` がいちばん古い boot1 を消し、`--vacuum-time=30d` は何も
+消さず、終了コード 0 になる。バグのある書き方のときだけ 1 になる。
+
+**最新版ではまだ走らせていない。** main から `journalctl` をビルドして
+走らせようとしたが、クラウドのセッションの権限の確認で止められたので
+やめた。コードが同じことまでは確かめてある。
 
 **既存の issue:** 同じものは見つからなかった（GitHub の検索。粗いので
 出す前にもう一度見る）。近いのは #662（時計が当てにならない起動どうしの
@@ -76,7 +86,9 @@ journald: disposed journal files are vacuumed by the clock at rename time, so th
 <latest from step 1>; also 255.4 (Ubuntu 24.04) and <Pi: systemd --version>
 ```
 
-**Used distribution** — `Raspberry Pi OS (Debian 13 based); repro also on Ubuntu 24.04`
+**Used distribution** — `<Pi: /etc/os-release の PRETTY_NAME>; repro also on Ubuntu 24.04`
+（firmware のパッケージ名が `~bpo13` なので Debian 13 系のはずだが、推測なので
+実物を見て書く）
 
 **Linux kernel version used** — `<Pi: uname -r>`
 
@@ -107,8 +119,9 @@ the name can be far older than the entries inside.
 (ctime/atime/mtime/crtime), so a name that is too old is never corrected;
 ctime is set by the rename itself and carries the same wrong clock.
 
-Archived files do not have this problem: `journal_file_archive()` names them
-from the header (`seqnum_id`, `head_entry_seqnum`, `head_entry_realtime`).
+Archived files are handled differently: `journal_file_archive()` names them
+from the header (`seqnum_id`, `head_entry_seqnum`, `head_entry_realtime`), and
+vacuum orders files that share a `seqnum_id` by seqnum.
 ```
 
 **Steps to reproduce the problem**
@@ -139,11 +152,12 @@ before the time is corrected. With SystemMaxUse=512M reached (507M used),
 9 of the last 12 boots had no system entries left at all, while journal files
 from weeks earlier were still on disk.
 
-Our read-only root makes the stale clock extreme, but any RTC-less device that
-loses power before saving the clock is in the same position.
+We have only seen this with our read-only root, which makes the stale clock
+extreme. We would expect the same on other RTC-less devices that lose power
+before the clock is saved, but we have not tested that.
 
 A possible fix: in journal_directory_vacuum(), read the header of a
-`*.journal~` file (journal_file_empty() already reads it) and, when it looks
+`*.journal~` file (journal_file_empty() already reads `n_entries` from it) and, when it looks
 valid, order by its `tail_entry_realtime`, or by seqnum when the `seqnum_id`
 matches other files, falling back to the name otherwise. The head of a boot
 can carry the stale clock too, so `head_entry_realtime` alone would not be
