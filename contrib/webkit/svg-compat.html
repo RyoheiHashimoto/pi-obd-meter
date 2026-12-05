@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>SVG compat check — CSS filter / text-shadow / d</title>
+<!--
+  メーターで回避している WebKit の SVG の挙動を、1 枚で確かめるページ。
+  各行の左が「試す書き方」、右が「確実に効く書き方で描いた期待どおりの見た目」。
+  左右が同じなら、その WebKit では効いている。
+  メーター本体 (web/static) とは無関係。車には配らない。
+-->
+<style>
+  body { background: #111; color: #ddd; font: 14px/1.4 sans-serif; margin: 16px; }
+  h2 { font-size: 15px; margin: 18px 0 4px; color: #fff; }
+  .bug { color: #8ab4f8; font-size: 12px; }
+  .row { display: flex; gap: 16px; align-items: flex-start; }
+  .cell { text-align: center; font-size: 12px; color: #aaa; width: 140px; }
+  .stage { background: #222; width: fit-content; margin: 0 auto 2px; }
+  svg { display: block; }
+  #ua { font-size: 11px; color: #888; word-break: break-all; }
+
+  /* 1. CSS filter on an SVG child element (bug 246106) */
+  .css-filter-child  { filter: drop-shadow(6px 6px 0 #f0f); }
+  .css-filter-root   { filter: drop-shadow(6px 6px 0 #f0f); }
+
+  /* 2. text-shadow on SVG text (bugs 139810, 317830) */
+  .svg-text { font: bold 40px sans-serif; fill: #0cf; }
+  .ts-one    { text-shadow: 5px 5px 0 #f0f; }
+  .ts-stroke { text-shadow: 5px 5px 0 #f0f; stroke: #fff; stroke-width: 2px; }
+
+  /* 3. CSS d property and its transition (bug 234227) */
+  .d-css  { d: path("M10 70 L60 10 L110 70 Z"); fill: #0f8; }
+  .d-anim { d: path("M10 70 L60 10 L110 70 Z"); fill: #fc0; transition: d 1.5s linear; }
+  .d-anim.alt { d: path("M10 10 L60 70 L110 10 Z"); }
+</style>
+</head>
+<body>
+<div id="ua"></div>
+<div id="supports"></div>
+
+<h2>1. CSS filter を SVG の子要素に付ける <span class="bug">bug 246106</span></h2>
+<div class="row">
+  <div class="cell">
+    <div class="stage"><svg width="120" height="80"><rect class="css-filter-child" x="20" y="15" width="60" height="45" fill="#0cf"/></svg></div>
+    子要素に CSS filter
+  </div>
+  <div class="cell">
+    <div class="stage"><svg width="120" height="80" class="css-filter-root"><rect x="20" y="15" width="60" height="45" fill="#0cf"/></svg></div>
+    ルートの svg に CSS filter
+  </div>
+  <div class="cell">
+    <div class="stage"><svg width="120" height="80">
+      <defs><filter id="shadow" x="-20%" y="-20%" width="160%" height="160%">
+        <feDropShadow dx="6" dy="6" stdDeviation="0" flood-color="#f0f"/></filter></defs>
+      <rect filter="url(#shadow)" x="20" y="15" width="60" height="45" fill="#0cf"/>
+    </svg></div>
+    期待 (SVG filter)
+  </div>
+</div>
+
+<h2>2. text-shadow を SVG の text に付ける <span class="bug">bugs 139810, 317830</span></h2>
+<div class="row">
+  <div class="cell">
+    <div class="stage"><svg width="130" height="70"><text class="svg-text ts-one" x="10" y="48">88</text></svg></div>
+    text-shadow
+  </div>
+  <div class="cell">
+    <div class="stage"><svg width="130" height="70"><text class="svg-text ts-stroke" x="10" y="48">88</text></svg></div>
+    text-shadow + stroke
+  </div>
+  <div class="cell">
+    <div class="stage"><svg width="130" height="70">
+      <text class="svg-text" x="15" y="53" style="fill:#f0f">88</text>
+      <text class="svg-text" x="10" y="48">88</text>
+    </svg></div>
+    期待 (複製を下に敷く。メーターの方式)
+  </div>
+</div>
+
+<h2>3. CSS の d プロパティと、その transition <span class="bug">bug 234227</span></h2>
+<div class="row">
+  <div class="cell">
+    <div class="stage"><svg width="120" height="80"><path class="d-css"/></svg></div>
+    CSS で d（緑の三角が出れば効いている）
+  </div>
+  <div class="cell">
+    <div class="stage"><svg width="120" height="80"><path id="danim" class="d-anim"/></svg></div>
+    d の transition（上下に滑らかに反転）
+  </div>
+  <div class="cell">
+    <div class="stage"><svg width="120" height="80"><path d="M10 70 L60 10 L110 70 Z" fill="#0f8"/></svg></div>
+    期待 (d 属性)
+  </div>
+</div>
+
+<script>
+  document.getElementById('ua').textContent = navigator.userAgent;
+  var dOk = window.CSS && CSS.supports && CSS.supports('d', 'path("M0 0")');
+  document.getElementById('supports').textContent = 'CSS.supports("d", path(...)) = ' + dOk;
+  var p = document.getElementById('danim');
+  setInterval(function () { p.classList.toggle('alt'); }, 2000);
+</script>
+</body>
+</html>

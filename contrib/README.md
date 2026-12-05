@@ -13,6 +13,7 @@
 | — | Arend van Spriel (Broadcom、brcmfmac 担当) が `Acked-by` |
 | — | Johannes Berg (wireless の管理者) が取り込み。本人も取り込みの通知らしきメールを見ている |
 | 2026-11-03 | 他人のカーネルツリー (`unifreq/linux-6.18.y`) にも入っているのを確認 |
+| 2026-12-05 | **mainline (torvalds/linux) に入っているのを確認。** Raspberry Pi のカーネル (`rpi-6.18.y`) にはまだ無い → [rpi-linux/](rpi-linux/) |
 
 ```
 v1:  Message-ID <20260909064125.67844-1-laurel.medalist12@gmail.com>
@@ -37,6 +38,12 @@ lore / patchwork / git.kernel.org はクラウド作業環境から開けなか�
 **どのブランチに入ったか、mainline に入ったかは見ていない。**
 `42aa76b3fd92` が kernel.org 側と同じ SHA であることも未確認。
 
+**2026-12-05 追記:** git.kernel.org を通せるようにして確かめた。
+`torvalds/linux.git` の `patch/?id=42aa76b3fd92…` がこのコミットを返したので、
+**mainline に入っていて、SHA も kernel.org と同じ。** 本文と差分は v2 のとおりで、
+`Acked-by` Arend van Spriel・`Signed-off-by` Johannes Berg・`Link:` が付いている。
+どの rc から入ったかは、まだ見ていない。
+
 2026-11-08 に、別の人の brcmfmac パッチ (SAE PWE、`cfg80211.c`) の Cc に入った。
 このファイルを触った人として拾われたもので、返信は不要。
 
@@ -54,6 +61,41 @@ lore / patchwork / git.kernel.org はクラウド作業環境から開けなか�
 2026-11-07 時点で、このコメントへの返信は無く、issue は open のまま。
 上の brcmfmac パッチのコミットがこのスレッドに自動でリンクされている。
 取り込まれたことを一言書けば、同じ症状の人に伝わる (未投稿)。
+
+**追いコメントの下書き (2026-12-05)。** バックポートの PR を出してから、
+その番号を入れて投稿する。PR を出さないなら最後の段落の前半を消す。
+
+```markdown
+Follow-up: the driver change GitHub linked above is now in mainline as
+42aa76b3fd92 ("wifi: brcmfmac: log the firmware status when a connect fails").
+With it, every failed connect logs the firmware's own event, status and
+reason, for example
+
+    connect failed: event 0 status 1 reason 0
+
+(event 0 = SET_SSID, status 1 = BRCMF_E_STATUS_FAIL), instead of only the
+fixed status_code=16.
+
+It is not in the Raspberry Pi kernel yet; I have proposed a backport to
+rpi-6.18.y in raspberrypi/linux#<PR>. Until then, Pi kernels are built with
+CONFIG_BRCMDBG=y, so the same information is available by loading brcmfmac
+with `debug=0x8400`, as in my comment above.
+```
+
+## 種まき中 (2026-12-05〜)
+
+「どこかでコミッターに」の候補を 3 つ、出せる手前まで用意した。
+投稿は本人のアカウントで行う。
+
+| 行き先 | 中身 | 次にやること | 置き場所 |
+|---|---|---|---|
+| raspberrypi/linux | brcmfmac のパッチを `rpi-6.18.y` へバックポート。#38 の人たちに届くのはここ | ビルドを確かめて PR | [rpi-linux/](rpi-linux/) |
+| systemd | 閉じられずに残った journal が、改名したときの時計で並び、新しい起動から消される | 最新版で再現 → Pi のヘッダを見る → issue | [systemd/](systemd/) |
+| WebKit | メーターで避けている 3 つ (SVG 子要素の CSS filter / SVG text の text-shadow / CSS `d`) のバグの地図と確認ページ | Safari と車の WPE で `svg-compat.html` を撮る | [webkit/](webkit/) |
+
+続けて出す場所としては brcmfmac（Arend van Spriel の Acked-by がある）と
+systemd（GitHub の PR で出せる）が筋がいい。WebKit は Committer が正式な
+制度（良いパッチ 10〜20 本ほどで推薦）だが、246106 は最初の 1 本には重い。
 
 ## 未送付
 
@@ -149,6 +191,14 @@ scripts/ops/xcheck-dbc.py
 
 **残っているのは opendbc への出し方だけ。** ファイル名と配置は
 `opendbc/dbc/mazda_demio_dy.dbc` で既存の命名に合う。
+
+**2026-12-05 に opendbc の今の README を見た。** 対象は「Any car with LKAS and
+ACC」と書かれ、貢献の流れは car port のチェックリスト前提。最近マージされた
+DBC の PR は、すでに対応している車の修正だけで、未対応の車の DBC を単体で
+足した最近の例は見つからなかった（`mazda_*` は `mazda_2017`・`mazda_3_2019`・
+`mazda_radar`・`mazda_rx8` の 4 つ）。上の「前例がある」は `mazda_rx8.dbc` が
+あることだけが根拠なので、**いきなり PR を出さず、Discord の
+`#dev-opendbc-cars` で DBC 単体を受けるか先に聞く。**
 
 
 ### `0001-brcmfmac-log-firmware-status-on-failed-connect.patch`
