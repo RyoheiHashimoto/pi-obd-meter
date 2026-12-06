@@ -64,6 +64,7 @@ lore / patchwork / git.kernel.org はクラウド作業環境から開けなか�
 
 **追いコメントの下書き (2026-12-05)。** バックポートの PR を出してから、
 その番号を入れて投稿する。PR を出さないなら最後の段落の前半を消す。
+Claude が書いた下書きなので、中身を確かめて自分の言葉に直してから出す。
 
 ```markdown
 Follow-up: the driver change GitHub linked above is now in mainline as
@@ -96,6 +97,18 @@ with `debug=0x8400`, as in my comment above.
 続けて出す場所としては brcmfmac（Arend van Spriel の Acked-by がある）と
 systemd（GitHub の PR で出せる）が筋がいい。WebKit は Committer が正式な
 制度（良いパッチ 10〜20 本ほどで推薦）だが、246106 は最初の 1 本には重い。
+
+### AI を使うときの決まり（出す前に必ず読む）
+
+ここの下書きは全部 Claude が書いた。どこも AI を使うこと自体は禁じていないが、
+**投稿するのは本人で、中身を説明できること**が共通の条件。
+
+| 行き先 | 決まり（確認日・出どころ） | ここでの扱い |
+|---|---|---|
+| systemd | issue・コメントは**自分で書く**。AI に投稿させない。見直さずに AI の文を出すと 1 回目警告、2 回目出入り禁止（2026-12-06、`docs/CONTRIBUTING.md`） | 英文は材料。自分で短く書き直す |
+| Linux カーネル | 道具が書いた部分は隠さず書く。`Signed-off-by` は人だけ（2026-12-06、mainline の `generated-content.rst`・`coding-assistants.rst`） | 上流のコミットに `Assisted-by:` が入っている。バックポートでも残る |
+| WebKit | 使ってよいが、全部理解していること、自分でテストすること。不慣れな分野なら AI を使ったと書く（2026-12-05、webkit.org） | 最初の数本は自分で理解できる小さいものから |
+| Raspberry Pi のカーネル | 独自の決まりは見当たらない（2026-12-06、リポジトリの `.github` と README） | カーネルの決まりに従う |
 
 ## 未送付
 

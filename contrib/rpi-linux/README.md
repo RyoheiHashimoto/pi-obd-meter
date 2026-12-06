@@ -13,7 +13,26 @@ mainline に入ったパッチ（`42aa76b3fd92`）を、Raspberry Pi のカー�
 | 当たるか | 下の「出す前に」1 のコマンドそのままで `git am` が通る。75 行ずれるだけ |
 | 前後の文脈 | 関数の引数 `e`、`ifp->drvr`、`bphy_err()` の定義（`debug.h`）が mainline と同じ |
 | ビルド | **通った。** `bcm2711_defconfig`、`ARCH=arm64`、`W=1`（`-Wextra` が効いていることを `.cmd` で確認）、GCC 13.3 のクロス。`cfg80211.o` と brcmfmac の全オブジェクトで警告 0。パッチ無しでも警告 0 なので、増えた警告は無い。`.o` に `connect failed: event %u status %u reason %u` が入っていることも確認。**モジュールのリンク（`.ko`）まではしていない** |
+| checkpatch | PR で自動で走るのと同じ設定（`.github/workflows/ci_checkpatch.conf`）で **0 errors, 0 warnings** |
 | 実機 | **まだ**。下の「出す前に」2 |
+
+## Raspberry Pi のカーネルの受け入れ方（2026-12-06、`rpi-6.18.y` の直近 2,567 コミットで調べた）
+
+- **外の人の変更も入っている。** 2026-09 以降も、個人の gmail のアドレスの人の
+  オーバーレイやドライバの変更を Phil Elwell が取り込んでいる。マージコミット
+  は無く、PR は rebase して載せる流儀
+- **上流のコミットを持ち込むときの書き方:** Raspberry Pi の人（Phil Elwell、
+  popcornmix）の持ち込みは、上流の作者・件名・本文をそのまま残し、最後の
+  trailer の直後に `(cherry picked from commit <sha>)` を 1 行足している。
+  件名に `BACKPORT` などは付けない。下の手順はこれに合わせてある
+- PR を出すと checkpatch が自動で走る（"Advisory" なので参考扱い）
+
+## AI を使ったことについて
+
+カーネルの `Documentation/process/generated-content.rst`（mainline）は、
+道具に書かせた部分を**隠さず書く**ことを求めている。取り込まれた上流の
+コミットには `Assisted-by:` の行が既に入っていて、バックポートでもそのまま
+残る。PR の本文は下の英文を下書きとして、自分の言葉で直してから出す。
 
 `rpi-6.18.y` の brcmfmac は今 Phil Elwell (pelwell) が盛んに直している
 （作者日付で 2026-11-13〜11-23 に 8 本。外部 SAE 認証、SAE の RSNXE、
@@ -53,8 +72,8 @@ if (IS_ENABLED(CONFIG_BRCMDBG) ||
    git clone --depth=1 --branch rpi-6.18.y https://github.com/raspberrypi/linux
    cd linux
    curl -sSL 'https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/patch/?id=42aa76b3fd9278a8504dbfaf0a449993104d2a48' | git am
-   git commit --amend -m "$(git log -1 --format=%B)" \
-     -m "(cherry picked from commit 42aa76b3fd9278a8504dbfaf0a449993104d2a48)"
+   git commit --amend -m "$(git log -1 --format=%B)
+   (cherry picked from commit 42aa76b3fd9278a8504dbfaf0a449993104d2a48)"
    make ARCH=arm64 bcm2711_defconfig
    make ARCH=arm64 W=1 drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.o
    ```

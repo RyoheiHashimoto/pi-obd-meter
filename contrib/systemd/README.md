@@ -3,6 +3,16 @@
 `docs/boot-resilience.md` の「改名の名前は改名したときの時計で決まる」を
 上流に出すもの。まず issue で、直し方の方向に賛成をもらってから PR にする。
 
+> **大事: systemd は issue を自分で書くことを求めている。**
+> `docs/CONTRIBUTING.md` の AI の決まり（2026-12-06 に main で確認）:
+> "Write issues, review comments, and posts to the systemd-devel mailing list
+> yourself." "Do not let an AI agent open pull requests or post for you."
+> AI に書かせた文を見直さずに出すと、**1 回目は警告、2 回目は出入り禁止。**
+> 見出しや箇条書きだらけの「AI っぽい文」も避けるよう書いてある。
+>
+> だから下の英文は**貼り付ける本文ではなく、材料。** 事実（コード・再現・
+> 実機の数字）だけ拾って、自分の言葉で短く書く。簡単な英語で十分。
+
 ## 確かめたこと (2026-12-05)
 
 **ソース（systemd main、2026-12-05 に raw で取得。同日 `b1bc1f3`（263~rc2）の
@@ -36,9 +46,12 @@ clone でも `journal-vacuum.c` は一字一句同じ、`journal_file_dispose()`
 走らせようとしたが、クラウドのセッションの権限の確認で止められたので
 やめた。コードが同じことまでは確かめてある。
 
-**既存の issue:** 同じものは見つからなかった（GitHub の検索。粗いので
-出す前にもう一度見る）。近いのは #662（時計が当てにならない起動どうしの
-並べ方、closed）、#28250（monotonic が戻ってローテートする、closed）。
+**既存の issue:** 同じものは見つからなかった。2026-12-06 に issue と PR を
+8 通りの言葉で探した（`journal_file_dispose`・`patch_realtime` は 0 件、
+`vacuum journal~` など）。いちばん近いのは #662（RTC の無い Raspberry Pi で、
+起動どうしの**表示の並び**が狂う。closed、2023-03）で、時計が原因という根は
+同じだが、改名や削除の話ではない。issue では「関連」として #662 を挙げる。
+ほかに #28250（monotonic が戻ってローテートする、closed）。
 
 ## 出す前に
 
@@ -70,9 +83,10 @@ clone でも `journal-vacuum.c` は一字一句同じ、`journal_file_dispose()`
 
 4. `systemd --version`、`uname -r` を Pi で取って下の欄を埋める
 
-## issue の本文（英文）
+## issue に書く材料（英文。そのまま貼らない）
 
-テンプレートは bug report のフォーム。欄ごとに貼る。
+テンプレートは bug report のフォーム。欄ごとに、下の事実を拾って自分で書く。
+再現スクリプトとその出力は、そのまま貼ってよい（コードと実行結果なので）。
 
 **Title**
 
