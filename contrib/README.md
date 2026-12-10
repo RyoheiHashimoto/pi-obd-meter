@@ -119,6 +119,43 @@ cantools で次に拾えそうなもの: #687（8 バイトより長いデータ
 `decode_message` が失敗する）、#786（DBC の最大値を超える値）、
 #748（CSS Electronics の DBC が読めない）。
 
+### ネタ一覧 (2026-12-10)
+
+5 方向（自分のメーターの中・CAN と車・Pi と画面・Go と道具・WebKit）で
+探した。リポジトリ・GitHub/GitLab のページ・Bugzilla を読んだ結果。
+「推測」と書いたものは確かめていない。git.sr.ht・gitlab.freedesktop.org・
+go.dev などはクラウドから開けず、wlroots・grim・hostap・Go 本体の決まりは
+見ていない。
+
+**権限を狙う**
+
+| 行き先 | ネタ | 取り込み役・メモ |
+|---|---|---|
+| cantools | 上の #687・#786・#748 | Andreas Lauser、zariiii9003 ほか |
+| python-can | #1846（MCP2515 の HAT で `set_filters` の後も古いフレームが来る。2024 から返事なし）、#1881（SocketCAN のハードウェア時刻。PR #1882 が止まっている）、SocketCAN の PR のレビュー（#2073・#2105） | 2023 年から **zariiii9003 が 1 人で**取り込んでいる（cantools でも取り込み役）。外の人 3 人が権限をもらった実績あり（最後は 2019）。AI の決まりなし |
+| softprops/action-gh-release | #770（退行）、#767、#766 | このリポジトリのリリースで使っている。Rui Chen がほぼ 1 人で回している（元の持ち主ではない）。PR は自分のテスト用リポジトリでの動作の証拠が要る |
+| google/clasp | #1115（`clasp deploy` で Web アプリの公開範囲を指定）、#984 | 取り込みは Google の Steve Bazyl 1 人。Google の CLA が要る |
+| Linux カーネル `mcp251x.c` | linux-can に流れる mcp251x のパッチを車の Pi（12MHz）で試して `Tested-by` を返す → 不具合を直す → そのうち MAINTAINERS に `R:` で載せてもらう | このドライバだけの担当がいない（MAINTAINERS は CAN ドライバ全体の Kleine-Budde・Mailhol のみ） |
+
+**実績を残す（大きいところ）**
+
+| 行き先 | ネタ | メモ |
+|---|---|---|
+| Linux カーネル（IIO） | MPU-6050 の `in_timestamp` が実時間より 1.95% 速い（`scripts/ops/imu-log.py` 冒頭、起動 2 回とも）。ドライバは間隔のずれを ±2% までしか追わない（`inv_mpu_core.c` の `jitter = 20`、推測ではチップが約 104Hz で動いている） | まず報告。ログから 1 秒あたりのサンプル数を数えて裏を取る。似た話が上流で出ていないか lore で探す（クラウドからは開けなかった） |
+| Linux カーネル（brcmfmac） | `feature_disable` などが perm 0 で `/sys/module/.../parameters` に出ない（`common.c`）。`roamoff` は 0400 で前例あり | debugfs で見られるので断られるかもしれない。送り先は前回 Acked-by をくれた Arend。`docs/wifi-troubleshooting.md` の「確認できない」も debugfs で確かめられるか見直す |
+| Linux カーネル（USB） | ELECOM ESD-EXS (`056e:6a20`) を USB3 に挿すと `HC died`（`docs/boot-resilience.md`）。UAS を外して試したことはない | 机の上で `usb-storage.quirks=056e:6a20:u` を試す。直れば `unusual_uas.h` に数行のパッチ |
+| Wireshark | OBD-II の解読で Mode 03/0A（故障コード）が無い、Mode 07 は生のバイトだけ、Mode 02 も無い、PID 0x13・0x1D が TODO（`epan/dissectors/packet-obd-ii.c`） | `dtc.go` と同じ範囲。コア開発者は招待制。外の人の MR は数時間〜数日で取り込まれている |
+| WebKit | #312952（`CSSProperties.json` の SVG 2 の古いリンク 25 か所。GoodFirstBug。前の PR #71046 は承認後に作者が fork を消して閉じた）、#258310（`feGaussianBlur` に負の stdDeviation を入れると要素が消える。直す場所はレビュアーが示している） | Mac mini で `build-webkit`。初回は数時間・100GB 超（推測）。GoodFirstBug の一覧: https://bugs.webkit.org/buglist.cgi?keywords=GoodFirstBug&keywords_type=allwords&resolution=--- |
+| Raspberry Pi の公式ドキュメント | 読み取り専用（overlay）の説明（`performance.adoc` 82–110 行）に、変更を残す方法・別のデータ用ディスク（`recurse=0`）・時計が起動ごとに戻ることが書かれていない | 社内のリポジトリへ写して取り込む方式で、権限は社員だけ |
+| raspi-config | #288・#279（overlay でデータ用ディスクまで読み取り専用になる）に、試して通った設定をコメント | 外からの修正 PR #225 は 2 年止まって閉じられた |
+| opendbc | `mazda_rx8.dbc` に 0x201・0x430 がある。DY の DBC と比べて直すか、同じ形で足す（中身が同じかは推測） | 今日 mlouielu が Mazda の DBC の PR を 5 本出している（#4177–4181）。重ならないように |
+| SavvyCAN | #1186（DBC エディタが保存で受信ノードを落とす） | 取り込みは Collin Kidder 1 人 |
+
+**自分のメーターの小さな誤り:** `cmd/pi-obd-meter/api.go` のコメント「変わって
+いなければ 304 が返る」は誤り。埋め込みのファイルは更新時刻が 0 なので
+`Last-Modified` も `ETag` も付かず、毎回全部送っている（Go 側の既知の話:
+golang/go#60940・#46935）。
+
 ### AI を使うときの決まり（出す前に必ず読む）
 
 ここの下書きは全部 Claude が書いた。どこも AI を使うこと自体は禁じていないが、
@@ -131,6 +168,10 @@ cantools で次に拾えそうなもの: #687（8 バイトより長いデータ
 | WebKit | 使ってよいが、全部理解していること、自分でテストすること。不慣れな分野なら AI を使ったと書く（2026-12-05、webkit.org） | 最初の数本は自分で理解できる小さいものから |
 | Raspberry Pi のカーネル | 独自の決まりは見当たらない（2026-12-06、リポジトリの `.github` と README） | カーネルの決まりに従う |
 | cantools | 決まりは無い。取り込まれた PR に `Co-Authored-By: Claude` が付いたものもある（2026-12-07、README と履歴） | 中身を説明できること、テストが通ること |
+| Wireshark | 使ってよいが `Assisted-by: <道具>` で書く。**`Co-Authored-By` とセッションの URL は不可**（2026-12-10、`CONTRIBUTING.md`・`AGENTS.md`、CI が警告する） | 行の形を変える |
+| BlueZ | `Assisted-by: AGENT:MODEL` で書く（2026-12-10、`doc/coding-assistants.rst`） | 同上 |
+| Raspberry Pi の公式ドキュメント | 使ってよいが、**AI を共同作者として書かない**。書くと消される（2026-12-10、`CONTRIBUTING.md`） | 行を付けない |
+| python-can・opendbc・SavvyCAN・clasp | 決まりは見当たらない（2026-12-10） | 中身を説明できること |
 | labwc | **AI が書いたものは受け付けない。** コード・issue・PR の説明すべて。調べものに使うのは可（2026-09-15 から、`CONTRIBUTING.md`。破った PR は即日閉じられている） | 出すなら全部自分で書く |
 
 ## 未送付
