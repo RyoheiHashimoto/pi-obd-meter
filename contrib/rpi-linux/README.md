@@ -169,3 +169,27 @@ RPi-Distro/firmware-nonfree#38 にコメントする（文は本人が書く）�
   `iw dev wlan0 connect -w <ssid> <freq> <bssid>` で確かめている。wlan0 は
   wpa_supplicant（か NetworkManager）が握っているので、そこはその場で調べる
 - 期待する行: `connect failed: event 0 status <n> reason <n>`（`dmesg`）
+
+## PR を開くところ（2026-12-11 のクラウドの会話）
+
+- 枝 `brcmfmac-connect-status`（`18d062053`）は本人の fork
+  RyoheiHashimoto/linux に push 済み。宛先は raspberrypi/linux `rpi-6.18.y`
+- 本人が PR の画面まで進んだ。**「Create pull request」を押したかは未確認。**
+  GitHub で本人に聞くか、PR 一覧で確かめる
+- 説明は本人が日本語で書いた 3 点を英訳したもの。本人が言い回しを直すよう
+  求めたので、Claude が整えた。Title はコミットの件名
+
+```
+This is a backport of mainline commit 42aa76b3fd92 to rpi-6.18.y. It is already in rpi-7.4.y via v7.4-rc1.
+
+When a connect fails, it logs the firmware's own event, status and reason, instead of only the fixed status_code=16 that users in RPi-Distro/firmware-nonfree#38 keep seeing. It may also help with the connect-failure investigation in #7843.
+
+Pi kernels set CONFIG_BRCMDBG=y, which bypasses the rate limit in bphy_err(), so this prints one line per failed attempt (roughly every 7 seconds while wpa_supplicant retries).
+
+It applies cleanly and builds without new warnings (bcm2711_defconfig, arm64, W=1). I haven't run it on hardware yet, but I'm happy to test it on a Pi 4 if that would help.
+```
+
+- 「happy to test」は約束になる。車の Pi で試せたら、その行を本人が
+  コメントで足す（文は本人）
+- **本人の信用に関わるやり取り。** GitHub への書き込み（PR・コメント・push の
+  やり直し）は、本人が言わない限りしない。事実と違うことを書かない
