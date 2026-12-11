@@ -213,3 +213,9 @@ It applies cleanly and builds without new warnings (bcm2711_defconfig, arm64, W=
   速度が 0 でなければ、root が overlay でなければ、vermagic が違えば、何もせず終わる。
   最後は必ず元の brcmfmac に戻す
 - 外から作ったモジュールを入れると、カーネルに taint の印（O）が付く。次の起動で消える
+- **作った（2026-12-11、Mac mini）:** vermagic はどちらも
+  `6.18.39+rpt-rpi-v8 SMP preempt mod_unload modversions aarch64`。srcversion は
+  stock `C9F2A3C4F054D42A17A892E`、patched `30517FAD713DC57508B8622`。新しい行の
+  文字列は patched にだけある。ヘッダの .config は `CONFIG_MODULE_SIG` 無し（署名で
+  断られない）、`CONFIG_BRCMDBG=y`。スクリプトは Mac mini で直した 3 点
+  （patch のパス、deb の名前、`-DDEBUG`）を取り込んである

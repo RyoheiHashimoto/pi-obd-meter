@@ -28,27 +28,31 @@ fi
 rm -rf src-patched
 cp -R src-stock src-patched
 curl -fsSL "https://github.com/RyoheiHashimoto/linux/commit/$COMMIT.patch" -o backport.patch
-git -C src-patched apply backport.patch
+git -C src-patched apply "$W/backport.patch"
 
 # 動いているカーネルと同じ版のヘッダ（Module.symvers と .config が入っている）
 curl -fsSL "$POOL/" -o pool.html
 for re in "linux-headers-6\.18\.39\+rpt-common-rpi_${VERRE}_all" \
 	"linux-headers-6\.18\.39\+rpt-rpi-v8_${VERRE}_arm64" \
-	"linux-kbuild-[^\"<]*_${VERRE}_arm64" \
-	"linux-compiler-[^\"<]*_${VERRE}_arm64"; do
+	"linux-base-6\.18\.39\+rpt-rpi-v8_${VERRE}_arm64" \
+	"linux-kbuild-6\.18\.39\+rpt_${VERRE}_arm64"; do
 	grep -oE "${re}\.deb" pool.html | sort -u | while read -r f; do
 		[ -f "debs/$f" ] || curl -fsSL "$POOL/$f" -o "debs/$f"
 	done
 done
 ls debs
 
+# M=brcmfmac で外から作ると、親の brcm80211/Makefile の
+# subdir-ccflags-$(CONFIG_BRCMDBG) += -DDEBUG が読まれない。同じものを KCFLAGS で渡す
 docker run --rm --platform linux/arm64 -v "$W:/w" debian:trixie sh -euc "
 	apt-get update -qq
 	DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
 		/w/debs/*.deb make gcc libc6-dev kmod >/dev/null
+	kc=
+	grep -q ^CONFIG_BRCMDBG=y $HDR/.config && kc=-DDEBUG
 	for v in stock patched; do
 		d=/w/src-\$v/$BRCM/brcmfmac
-		make -s -C $HDR M=\$d -j2 modules
+		make -s -C $HDR M=\$d KCFLAGS=\$kc -j2 modules
 		mkdir -p /w/out/\$v
 		cp \$d/brcmfmac.ko /w/out/\$v/
 		modinfo /w/out/\$v/brcmfmac.ko > /w/out/\$v/modinfo.txt
