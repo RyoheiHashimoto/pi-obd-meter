@@ -124,6 +124,27 @@ cantools で次に拾えそうなもの: ~~#687・#786・#748~~ は 2026-12-08 �
 double で下の桁を失う。eerimoq が PR なら取り込むと書いている）。
 開いている PR（#918・#917・#916・#911・#904・#756）と重ならないか、着手前に見る。
 
+**#462 の試作 (2026-12-11、外には出していない)**: クラウドの clone
+（`/home/user/oss/cantools`、ブランチ `c-encode-saturation`、コミット `aabe944`、
+土台は master `86d8f9d`）。クラウドの clone は消えるので、同じ中身を
+`contrib/cantools/0001-*.patch` に保存した（`git am` で戻せる）。
+開いている 6 本の PR はどれも `c_source.py` を触っていない。
+
+- 中身: 整数の信号の `_encode()` を、信号のビット長で決まる範囲に寄せてから整数に
+  変換する。符号なしは既存の `cantools_unsigned_from_double()` に上限を足し、
+  符号付きは `cantools_signed_from_double()` を新しく足した。DBC の min/max は
+  使わない（そこは今までどおり `is_in_phys_range()` で見る）
+- 直す前の例: 6 ビットの motohawk AverageRadius に 100.0 を入れると 232 になり、
+  pack すると 40、decode すると 4.0（手元で古い生成コードを動かして確認）
+- テスト: pytest 666 件、C のテスト 37 件（gcc・clang、gcc は UB と float-cast の
+  サニタイザ付きも）すべて通過。ruff・mypy も通過。新しいテストは直す前のコードで
+  落ちることを確認した
+- 既存のテストを 2 か所変えた: 1 ビットの Enable に 5.0 や 256 まで入れていたので、
+  期待値が 1 になる
+- 残したもの: NaN は今までどおり未定義のまま。`--use-float` でも補助関数は
+  double で受ける
+- 生成済みの期待ファイル 40 本が変わる（大半は説明コメント）。PR の説明は本人が書く
+
 ### ネタ一覧 (2026-12-10)
 
 5 方向（自分のメーターの中・CAN と車・Pi と画面・Go と道具・WebKit）で
@@ -136,7 +157,7 @@ go.dev などはクラウドから開けず、wlroots・grim・hostap・Go 本�
 
 | 行き先 | ネタ | 取り込み役・メモ |
 |---|---|---|
-| cantools | 上の #462・#203（#687・#786・#748 は 2026-12-08 に閉じられた） | Andreas Lauser、zariiii9003 ほか |
+| cantools | 上の #462（試作済み、未提出）・#203（#687・#786・#748 は 2026-12-08 に閉じられた） | Andreas Lauser、zariiii9003 ほか |
 | python-can | #1846（MCP2515 の HAT で `set_filters` の後も古いフレームが来る。2024 から返事なし）、#1881（SocketCAN のハードウェア時刻。PR #1882 が止まっている）、SocketCAN の PR のレビュー（#2073・#2105） | 2023 年から **zariiii9003 が 1 人で**取り込んでいる（cantools でも取り込み役）。外の人 3 人が権限をもらった実績あり（最後は 2019）。AI の決まりなし |
 | softprops/action-gh-release | #770（退行）、#767、#766 | このリポジトリのリリースで使っている。Rui Chen がほぼ 1 人で回している（元の持ち主ではない）。PR は自分のテスト用リポジトリでの動作の証拠が要る |
 | google/clasp | #1115（`clasp deploy` で Web アプリの公開範囲を指定）、#984 | 取り込みは Google の Steve Bazyl 1 人。Google の CLA が要る |
