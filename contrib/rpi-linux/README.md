@@ -142,3 +142,30 @@ wifi: brcmfmac: log the firmware status when a connect fails
 
 実機で試したら（上の 2）、testing に
 `connect failed: event 0 status 1 reason 0` のような実際の行を足す。
+
+## 車の Pi で試す（引き継ぎ、2026-12-11）
+
+クラウドの会話からは車の Pi に届かないので、Mac mini（か Air）の上で動く会話で
+やる。そこには、ここまでの会話の中身は伝わっていない。このファイルが引き継ぎ。
+
+**目的:** この PR の変更（`connect failed: event %u status %u reason %u`）が、
+実機で本当に出るのを見る。見えた実際の行を、本人が PR と
+RPi-Distro/firmware-nonfree#38 にコメントする（文は本人が書く）。
+
+**守ること**
+
+- 停車中だけ。メーター（CAN、`mcp251x`）と `/boot/firmware` には触らない
+- 始める前に `findmnt -no FSTYPE /` が `overlay` であることを確かめる。違ったら
+  中止（変更が SD に残ってしまう）。`overlayroot-chroot` は使わない
+- 差し替えるのは brcmfmac のモジュールだけ。置くのは tmpfs の上層（再起動で
+  消える）。戻らなくなったら、エンジンを切ってかけ直せば元に戻る
+- brcmfmac を外すと Wi-Fi が切れ、Tailscale 経由の SSH も切れる。差し替え →
+  失敗を起こす → ログを取る → 元のモジュールに戻す、を 1 本のスクリプトにして
+  `systemd-run` で走らせ、結果は `/data`（SSD）に書く
+- モジュールは動いているカーネルに完全に合わせる（`uname -r`・vermagic・
+  `Module.symvers`）。合わなければ `insmod` が断るだけで害は無い。2026-09 時点の
+  カーネルは 6.18.39（`docs/upstream-report-status16.md`）。今の版は Pi で見る
+- 失敗の起こし方の例: 存在しない BSSID への接続。#7843 の 1 本目の本文が
+  `iw dev wlan0 connect -w <ssid> <freq> <bssid>` で確かめている。wlan0 は
+  wpa_supplicant（か NetworkManager）が握っているので、そこはその場で調べる
+- 期待する行: `connect failed: event 0 status <n> reason <n>`（`dmesg`）
