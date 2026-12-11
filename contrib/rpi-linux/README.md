@@ -174,8 +174,11 @@ RPi-Distro/firmware-nonfree#38 にコメントする（文は本人が書く）�
 
 - 枝 `brcmfmac-connect-status`（`18d062053`）は本人の fork
   RyoheiHashimoto/linux に push 済み。宛先は raspberrypi/linux `rpi-6.18.y`
-- 本人が PR の画面まで進んだ。**「Create pull request」を押したかは未確認。**
-  GitHub で本人に聞くか、PR 一覧で確かめる
+- 本人が PR の画面まで進んだが、まだ出していない（2026-12-11 23:10 に
+  `refs/pull/*/head` で確認。この commit を持つ PR は無い）
+- **本人が決めた（2026-12-11）: 車の Pi で試してから出す。** 試したら、下の説明の
+  最後の段落（"I haven't run it on hardware yet …"）を、実際に出た行を入れて
+  書き直す。文は本人が決める
 - 説明は本人が日本語で書いた 3 点を英訳したもの。本人が言い回しを直すよう
   求めたので、Claude が整えた。Title はコミットの件名
 
