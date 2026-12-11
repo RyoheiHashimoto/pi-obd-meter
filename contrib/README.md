@@ -116,9 +116,13 @@ systemd（GitHub の PR で出せる）が筋がいい。WebKit は Committer �
 | go.bug.st/serial | 薄い | 12 年間 1 人だけ |
 | systemd・WebKit | 遠い | 決まった道はあるが、どちらも人数も本数も要る |
 
-cantools で次に拾えそうなもの: #687（8 バイトより長いデータで
-`decode_message` が失敗する）、#786（DBC の最大値を超える値）、
-#748（CSS Electronics の DBC が読めない）。
+cantools で次に拾えそうなもの: ~~#687・#786・#748~~ は 2026-12-08 に andlaus が
+まとめて閉じた（再現できない・回答済み）。2026-12-11 に開いている issue 12 件を
+見直した結果、次は **#462**（生成した C の `_encode()` が範囲外の値を黙って
+折り返す。juleq が「PR welcome」、やり方も報告者の案で合意済み）。負の値を 0 に
+寄せる分だけは #841（2026-10）で入っている。ほかに #203（64 ビットの信号が
+double で下の桁を失う。eerimoq が PR なら取り込むと書いている）。
+開いている PR（#918・#917・#916・#911・#904・#756）と重ならないか、着手前に見る。
 
 ### ネタ一覧 (2026-12-10)
 
@@ -132,7 +136,7 @@ go.dev などはクラウドから開けず、wlroots・grim・hostap・Go 本�
 
 | 行き先 | ネタ | 取り込み役・メモ |
 |---|---|---|
-| cantools | 上の #687・#786・#748 | Andreas Lauser、zariiii9003 ほか |
+| cantools | 上の #462・#203（#687・#786・#748 は 2026-12-08 に閉じられた） | Andreas Lauser、zariiii9003 ほか |
 | python-can | #1846（MCP2515 の HAT で `set_filters` の後も古いフレームが来る。2024 から返事なし）、#1881（SocketCAN のハードウェア時刻。PR #1882 が止まっている）、SocketCAN の PR のレビュー（#2073・#2105） | 2023 年から **zariiii9003 が 1 人で**取り込んでいる（cantools でも取り込み役）。外の人 3 人が権限をもらった実績あり（最後は 2019）。AI の決まりなし |
 | softprops/action-gh-release | #770（退行）、#767、#766 | このリポジトリのリリースで使っている。Rui Chen がほぼ 1 人で回している（元の持ち主ではない）。PR は自分のテスト用リポジトリでの動作の証拠が要る |
 | google/clasp | #1115（`clasp deploy` で Web アプリの公開範囲を指定）、#984 | 取り込みは Google の Steve Bazyl 1 人。Google の CLA が要る |
