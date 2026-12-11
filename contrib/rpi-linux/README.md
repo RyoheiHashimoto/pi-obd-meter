@@ -196,3 +196,20 @@ It applies cleanly and builds without new warnings (bcm2711_defconfig, arm64, W=
   コメントで足す（文は本人）
 - **本人の信用に関わるやり取り。** GitHub への書き込み（PR・コメント・push の
   やり直し）は、本人が言わない限りしない。事実と違うことを書かない
+
+## 車の Pi で試す段取り（2026-12-11 に用意）
+
+- 車の Pi のカーネルは 6.18.39（apt の `6.18.39-1+rpt1`、`docs/upstream-report-status16.md`）。
+  raspberrypi/linux のタグ `stable_20260724` が SUBLEVEL=39。パッチはそこへ
+  98 行ずれで当たる（`git apply --check` 済み）
+- **作る（Mac mini、Pi 不要）:** `build-brcmfmac-ko.sh`。colima の Docker で arm64
+  Debian を立て、RPi の apt から同じ版のヘッダを取ってきて、外から brcmfmac だけ
+  作る。手を加えていない `stock` と、パッチを当てた `patched` の 2 つ
+- **確かめる（Pi が起きたら、読むだけ）:** Pi の `modinfo -F srcversion brcmfmac` と
+  `out/stock` の srcversion が同じなら、タグのソースは Pi のものと同じ。vermagic も
+  同じであること
+- **試す（停車中）:** `out/patched/brcmfmac.ko` と `pi-try-brcmfmac.sh` を Pi の
+  `/data/brcmfmac-test/` に置き、`systemd-run` で流す（使い方はスクリプトの頭）。
+  速度が 0 でなければ、root が overlay でなければ、vermagic が違えば、何もせず終わる。
+  最後は必ず元の brcmfmac に戻す
+- 外から作ったモジュールを入れると、カーネルに taint の印（O）が付く。次の起動で消える
