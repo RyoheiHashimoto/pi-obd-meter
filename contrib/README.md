@@ -62,25 +62,26 @@ lore / patchwork / git.kernel.org はクラウド作業環境から開けなか�
 上の brcmfmac パッチのコミットがこのスレッドに自動でリンクされている。
 取り込まれたことを一言書けば、同じ症状の人に伝わる (未投稿)。
 
-**追いコメントの下書き (2026-12-05)。** バックポートの PR を出してから、
+**追いコメントの下書き (2026-12-05、2026-12-11 に事実を確かめ直し、前のコメントの誤り 2 点の訂正を足した)。** バックポートの PR を出してから、
 その番号を入れて投稿する。PR を出さないなら最後の段落の前半を消す。
 Claude が書いた下書きなので、中身を確かめて自分の言葉に直してから出す。
 
 ```markdown
-Follow-up: the driver change GitHub linked above is now in mainline as
-42aa76b3fd92 ("wifi: brcmfmac: log the firmware status when a connect fails").
-With it, every failed connect logs the firmware's own event, status and
-reason, instead of only the fixed status_code=16. On my Pi 4 (6.18.39, a
-connect to a BSSID that doesn't exist) it printed
+Update: the brcmfmac change linked above is now in mainline (42aa76b3fd92, "wifi: brcmfmac: log the firmware status when a connect fails").
 
-    brcmf_bss_connect_done: connect failed: event 5 status 0 reason 7
+When a connect fails, the driver now also logs the event, status and reason the firmware sent. Userspace still sees status_code=16, but the kernel log shows what actually happened. On my Pi 4 (6.18.39 with the change applied), a connect to a BSSID that doesn't exist gave:
 
-(event 5 = BRCMF_E_DEAUTH, reason 7 = class 3 frame from a nonassociated STA).
+    ieee80211 phy1: brcmf_bss_connect_done: connect failed: event 5 status 0 reason 7
 
-It is not in the Raspberry Pi kernel yet; I have proposed a backport to
-rpi-6.18.y in raspberrypi/linux#7854. Until then, Pi kernels are built with
-CONFIG_BRCMDBG=y, so the same information is available by loading brcmfmac
-with `debug=0x8400`, as in my comment above.
+Event 5 is a deauth, and reason 7 is the 802.11 reason code (class 3 frame from a nonassociated STA).
+
+It's in rpi-7.4.y, but not yet in rpi-6.18.y, which current Raspberry Pi OS kernels are built from. I've opened a backport: raspberrypi/linux#7854.
+
+Until that lands, Pi kernels are built with CONFIG_BRCMDBG=y, so you can get the same information now with `options brcmfmac debug=0x8400`, as in my earlier comment.
+
+Two corrections to that comment:
+- The `wpa_cli enable_network` + `reassociate` trick doesn't help. When I measured it, wpa_supplicant still retried at its own pace (5.9 to 13.5 s apart), so please ignore that section.
+- The all-zero BSSID only means the driver never recorded a BSSID. It doesn't show whether anything was sent over the air, and I didn't capture that, so "no association request goes on air" was more than I could claim.
 ```
 
 ## 種まき中 (2026-12-05〜)

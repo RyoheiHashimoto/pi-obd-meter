@@ -1,4 +1,14 @@
-# 上流への報告文（草案・未投稿）
+# 上流への報告文（2026-09-08 に #38 へ投稿済み）
+
+> **2026-12-11 に見直して分かった誤り（投稿済みの文にも入っている）**
+> - 「Practical mitigation」の `wpa_cli enable_network` + `reassociate` は効かない。
+>   投稿の前日 2026-09-07 の測定で否定済みだった（`docs/wifi-troubleshooting.md`
+>   「撃ち直しを速くする案」。間隔は 5.9〜13.5 秒のまま）
+> - 「all-zero BSSID だから AP の応答は無い・電波に何も出ていない」は言い過ぎ。
+>   0 の BSSID は、ドライバが BSSID を記録しなかった（接続時に指定が無く、
+>   link up も来なかった）ことしか示さない（cfg80211.c の `profile->bssid`）。
+>   電波は捕まえていない
+> - 訂正は #38 への追いコメント（`contrib/README.md` の下書き）に入れる
 
 投稿先候補: [RPi-Distro/firmware-nonfree #38](https://github.com/RPi-Distro/firmware-nonfree/issues/38)
 
