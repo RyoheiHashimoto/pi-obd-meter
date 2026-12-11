@@ -219,3 +219,19 @@ It applies cleanly and builds without new warnings (bcm2711_defconfig, arm64, W=
   文字列は patched にだけある。ヘッダの .config は `CONFIG_MODULE_SIG` 無し（署名で
   断られない）、`CONFIG_BRCMDBG=y`。スクリプトは Mac mini で直した 3 点
   （patch のパス、deb の名前、`-DDEBUG`）を取り込んである
+
+## 車の Pi で試した結果（2026-12-11 23:31）
+
+- Pi 4（BCM4345/6、firmware 7.45.265 CY）、カーネル 6.18.39+rpt-rpi-v8。同じ変更を
+  そのカーネル用のモジュールとして入れた。`/data/brcmfmac-test/20261211-233130`
+- 存在しない BSSID に 1 回接続させたら、1 行だけ出た:
+  `ieee80211 phy1: brcmf_bss_connect_done: connect failed: event 5 status 0 reason 7`
+  - event 5 = `BRCMF_E_DEAUTH`（fweh.h）。接続中に link down を受けたので
+    `brcmf_is_linkdown()` から `brcmf_bss_connect_done(…, false)` に入った
+  - reason 7 = `WLAN_REASON_CLASS3_FRAME_FROM_NONASSOC_STA`（ieee80211.h）
+  - README で予想した `event 0 status 1` とは違った。どう DEAUTH に至ったかは確かめていない
+- 23:32:30 に元の brcmfmac（srcversion `95CB8CC4046A395BB989059`）に戻り、Wi-Fi も
+  つながった。外から作ったモジュールの taint（O）は次の起動で消える
+- 作ったモジュールの srcversion が Pi の元のものと違ったのは、外から（`M=`）作ったため。
+  元のパッケージと同じ commit（`60ea684a8`）から作り、.text・.rodata・.data は
+  1 バイトも違わないことを Mac mini で確かめてある
