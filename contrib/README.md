@@ -90,7 +90,7 @@ with `debug=0x8400`, as in my comment above.
 
 | 行き先 | 中身 | 次にやること | 置き場所 |
 |---|---|---|---|
-| raspberrypi/linux | brcmfmac のパッチを `rpi-6.18.y` へバックポート。#38 の人たちに届くのはここ | ビルドは通った (2026-12-05)。実機で 1 行出るのを見るか決めて PR | [rpi-linux/](rpi-linux/) |
+| raspberrypi/linux | brcmfmac のパッチを `rpi-6.18.y` へバックポート。#38 の人たちに届くのはここ | 2026-12-11 に最新の枝でビルドし直した。本人の fork 待ち → Claude が push → 本人が PR を開いて説明を書く | [rpi-linux/](rpi-linux/) |
 | systemd | 閉じられずに残った journal が、改名したときの時計で並び、新しい起動から消される | 最新版で再現 → Pi のヘッダを見る → issue | [systemd/](systemd/) |
 | WebKit | メーターで避けている 3 つ (SVG 子要素の CSS filter / SVG text の text-shadow / CSS `d`) のバグの地図と確認ページ | Safari と車の WPE で `svg-compat.html` を撮る | [webkit/](webkit/) |
 

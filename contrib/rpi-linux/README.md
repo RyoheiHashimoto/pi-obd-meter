@@ -8,13 +8,32 @@ mainline に入ったパッチ（`42aa76b3fd92`）を、Raspberry Pi のカー�
 
 | 項目 | 結果 |
 |---|---|
-| mainline | `42aa76b3fd92` が torvalds/linux にある。コミッタ Johannes Berg、`Acked-by` Arend van Spriel。**どの rc から入ったかは未確認** |
-| `rpi-6.18.y` | 入っていない（先頭 `c9052a63b`、2026-12-03 の `cfg80211.c` にこの行が無い） |
+| mainline | `42aa76b3fd92` が torvalds/linux にある。コミッタ Johannes Berg、`Acked-by` Arend van Spriel。**v7.4-rc1 から入っている**（v7.3 には無い。2026-12-11 に git.kernel.org のタグで確認） |
+| `rpi-6.18.y` | 入っていない（2026-12-11 の先頭 `7e257d16d` でも無い）。今も Raspberry Pi の既定の枝 |
+| `rpi-7.4.y` | もう入っている（mainline から来た）。だから PR の宛先は `rpi-6.18.y` だけ |
 | 当たるか | 下の「出す前に」1 のコマンドそのままで `git am` が通る。75 行ずれるだけ |
 | 前後の文脈 | 関数の引数 `e`、`ifp->drvr`、`bphy_err()` の定義（`debug.h`）が mainline と同じ |
-| ビルド | **通った。** `bcm2711_defconfig`、`ARCH=arm64`、`W=1`（`-Wextra` が効いていることを `.cmd` で確認）、GCC 13.3 のクロス。`cfg80211.o` と brcmfmac の全オブジェクトで警告 0。パッチ無しでも警告 0 なので、増えた警告は無い。`.o` に `connect failed: event %u status %u reason %u` が入っていることも確認。**モジュールのリンク（`.ko`）まではしていない** |
+| ビルド | **通った（2026-12-11 に `7e257d16d` の上でやり直し、同じ結果）。** `bcm2711_defconfig`、`ARCH=arm64`、`W=1`（`-Wextra` が効いていることを `.cmd` で確認）、GCC 13.3 のクロス。`cfg80211.o` と brcmfmac の全オブジェクトで警告 0。パッチ無しでも警告 0 なので、増えた警告は無い。`.o` に `connect failed: event %u status %u reason %u` が入っていることも確認。**モジュールのリンク（`.ko`）まではしていない** |
 | checkpatch | PR で自動で走るのと同じ設定（`.github/workflows/ci_checkpatch.conf`）で **0 errors, 0 warnings** |
 | 実機 | **まだ**。下の「出す前に」2 |
+
+## Raspberry Pi の人が、今ちょうどこの辺りを直している (2026-12-11)
+
+PR #7843（Phil Elwell、2026-12-08〜09）。中身は 4 本で、どれも接続の失敗まわり:
+
+- `wifi: brcmfmac: report the requested BSSID when a connect attempt fails`
+  （Gordon Hollingworth、12-04）。失敗を、試していた AP ではなく前の AP の
+  BSSID で報告していたのを直す。本文の例が `status_code=16`
+- `wifi: brcmfmac: wait for the link down event when disconnecting`
+- `DEBUG: ... log connection attempts and their outcome` と
+  `DEBUG: ... log join progress, roam and auth events`。**"Not for release"
+  の一時的なログ**で、接続の失敗の理由を見分けるためのもの
+
+このバックポートは、同じ「失敗したときにファームウェアが何と言ったか」を、
+上流に入った正式な 1 行として出す。#7843 の上にもそのまま当たる
+（cherry-pick で確認）。PR の説明で #7843 に触れると、なぜ今これを出すのかが
+伝わる。#7843 は git の `refs/pull/7843/head` から読んだ。PR のページ
+（説明・どの issue のためか）はクラウドから開けず、見ていない。
 
 ## Raspberry Pi のカーネルの受け入れ方（2026-12-06、`rpi-6.18.y` の直近 2,567 コミットで調べた）
 
@@ -32,7 +51,7 @@ mainline に入ったパッチ（`42aa76b3fd92`）を、Raspberry Pi のカー�
 カーネルの `Documentation/process/generated-content.rst`（mainline）は、
 道具に書かせた部分を**隠さず書く**ことを求めている。取り込まれた上流の
 コミットには `Assisted-by:` の行が既に入っていて、バックポートでもそのまま
-残る。PR の本文は下の英文を下書きとして、自分の言葉で直してから出す。
+残る。PR の説明は下の「材料」から自分の言葉で書く。
 
 `rpi-6.18.y` の brcmfmac は今 Phil Elwell (pelwell) が盛んに直している
 （作者日付で 2026-11-13〜11-23 に 8 本。外部 SAE 認証、SAE の RSNXE、
@@ -59,7 +78,7 @@ if (IS_ENABLED(CONFIG_BRCMDBG) ||
 
 ## 出す前に
 
-1. **ビルドを確かめる。** — 2026-12-05 にクラウドで済んだ（上の表）。
+1. **ビルドを確かめる。** — 2026-12-05 にクラウドで済み、2026-12-11 に最新の `rpi-6.18.y` でやり直した（上の表）。
    PR の直前に `rpi-6.18.y` が進んでいたら、同じ手順でもう一度やる。
    Mac の Docker（arm64）なら下のとおり。x86 の Linux なら
    `gcc-aarch64-linux-gnu` を入れて `CROSS_COMPILE=aarch64-linux-gnu-` を足す。
@@ -84,47 +103,42 @@ if (IS_ENABLED(CONFIG_BRCMDBG) ||
    `status 1`(FAIL) になるはず。手間がかかるので、やらずに出すなら本文で
    「ビルドだけ確かめた」と正直に書く。
 
-3. GitHub で raspberrypi/linux を fork → 1 で作ったコミットを枝に載せて
-   fork へ push → `rpi-6.18.y` 宛てに PR。
+3. **出す（2026-12-11 の段取り）。** コミットはクラウドで作ってある
+   （`7e257d16d` の上、作者は本人、コミッタ欄は Claude）。
+   1. 本人が GitHub で raspberrypi/linux を fork する（スマホでもできる。
+      既定の枝 `rpi-6.18.y` だけ写す設定のままでよい）
+   2. Claude がその fork に枝 `brcmfmac-connect-status` を push する
+   3. 本人が GitHub で PR を開き（宛先 `rpi-6.18.y`）、説明を自分の言葉で書く
 
-## PR の本文（英文）
+## PR の説明の材料（英文の事実。そのまま貼らない）
 
-Title:
+本人と Claude の取り決め（PR の説明は本人が自分の言葉で書く）に合わせて、
+文章ではなく事実だけを並べる。Title はコミットの件名なので、そのまま使ってよい:
 
 ```
 wifi: brcmfmac: log the firmware status when a connect fails
 ```
 
-Body:
+書く材料:
 
-```markdown
-Backport of mainline commit 42aa76b3fd92 ("wifi: brcmfmac: log the firmware
-status when a connect fails") to rpi-6.18.y. It applies cleanly (a 75-line
-offset, no other changes).
+- what: backport of mainline 42aa76b3fd92 (in v7.4-rc1; rpi-7.4.y already has it).
+  Applies cleanly to rpi-6.18.y, 75-line offset, no changes
+- why on Pi: RPi-Distro/firmware-nonfree#38. Users see
+  `CTRL-EVENT-ASSOC-REJECT bssid=00:00:00:00:00:00 status_code=16`.
+  brcmfmac reports every failed connect as WLAN_STATUS_AUTH_TIMEOUT (16),
+  whatever the firmware said. With the patch, the firmware's event, status and
+  reason are logged on each failure, without a debug mask
+- related: #7843 (Phil Elwell, connect-failure work, incl. Gordon
+  Hollingworth's "report the requested BSSID when a connect attempt fails" and
+  temporary "bssid-dbg" logging). This patch is the same kind of information,
+  but already upstream. It also applies on top of #7843
+- log volume: bcm2711_defconfig has CONFIG_BRCMDBG=y, so bphy_err() skips
+  net_ratelimit(): one line per failed attempt. Attempts are paced by
+  wpa_supplicant (about 7 s apart). Worst boot seen: 48 failures in 11 minutes
+- testing (only what was done): build-tested on rpi-6.18.y 7e257d16d,
+  bcm2711_defconfig, ARCH=arm64, W=1, GCC 13.3, no new warnings; checkpatch
+  with the repo's ci_checkpatch.conf clean. **Not run on hardware.**
+- AI: the upstream commit already carries `Assisted-by:`
 
-**Why it matters on Raspberry Pi.** RPi-Distro/firmware-nonfree#38 collects
-Pi users who see
-
-    CTRL-EVENT-ASSOC-REJECT bssid=00:00:00:00:00:00 status_code=16
-
-brcmfmac reports every failed connect to cfg80211 as
-WLAN_STATUS_AUTH_TIMEOUT (16), whatever the firmware said, so that line
-carries no information about the cause. With this change the firmware's own
-event, status and reason are logged on each failure, so people reporting in
-#38 can include them without reloading brcmfmac with a debug mask.
-
-**Log volume on Pi kernels.** bcm2711_defconfig sets CONFIG_BRCMDBG=y, and
-bphy_err() skips net_ratelimit() when CONFIG_BRCMDBG is enabled. So, unlike
-in a distribution kernel, this prints one line for every failed connect
-attempt. The attempts are paced by wpa_supplicant (about 7 s apart here, plus
-its own back-off): the worst boot I have recorded had 48 failures in
-11 minutes, which would be 48 lines.
-
-**Testing.** <ONE OF:>
-- Build-tested on rpi-6.18.y (c9052a63b): brcmfmac objects with
-  bcm2711_defconfig, ARCH=arm64, W=1, GCC 13.3, no new warnings.
-- Run on a Pi 4 (BCM4345/6): a failed join logs
-  `connect failed: event 0 status 1 reason 0`.
-```
-
-`Testing` は実際にやったものだけ残す。やっていないものは書かない。
+実機で試したら（上の 2）、testing に
+`connect failed: event 0 status 1 reason 0` のような実際の行を足す。
