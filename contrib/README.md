@@ -70,15 +70,15 @@ Claude が書いた下書きなので、中身を確かめて自分の言葉に�
 Follow-up: the driver change GitHub linked above is now in mainline as
 42aa76b3fd92 ("wifi: brcmfmac: log the firmware status when a connect fails").
 With it, every failed connect logs the firmware's own event, status and
-reason, for example
+reason, instead of only the fixed status_code=16. On my Pi 4 (6.18.39, a
+connect to a BSSID that doesn't exist) it printed
 
-    connect failed: event 0 status 1 reason 0
+    brcmf_bss_connect_done: connect failed: event 5 status 0 reason 7
 
-(event 0 = SET_SSID, status 1 = BRCMF_E_STATUS_FAIL), instead of only the
-fixed status_code=16.
+(event 5 = BRCMF_E_DEAUTH, reason 7 = class 3 frame from a nonassociated STA).
 
 It is not in the Raspberry Pi kernel yet; I have proposed a backport to
-rpi-6.18.y in raspberrypi/linux#<PR>. Until then, Pi kernels are built with
+rpi-6.18.y in raspberrypi/linux#7854. Until then, Pi kernels are built with
 CONFIG_BRCMDBG=y, so the same information is available by loading brcmfmac
 with `debug=0x8400`, as in my comment above.
 ```
@@ -90,7 +90,7 @@ with `debug=0x8400`, as in my comment above.
 
 | 行き先 | 中身 | 次にやること | 置き場所 |
 |---|---|---|---|
-| raspberrypi/linux | brcmfmac のパッチを `rpi-6.18.y` へバックポート。#38 の人たちに届くのはここ | 2026-12-11 に最新の枝でビルドし直した。本人の fork 待ち → Claude が push → 本人が PR を開いて説明を書く | [rpi-linux/](rpi-linux/) |
+| raspberrypi/linux | brcmfmac のパッチを `rpi-6.18.y` へバックポート。#38 の人たちに届くのはここ | **2026-12-11 に PR を出した: raspberrypi/linux#7854。** 車の Pi（6.18.39）で新しい行が出るのを確かめてから出した。返事待ち | [rpi-linux/](rpi-linux/) |
 | systemd | 閉じられずに残った journal が、改名したときの時計で並び、新しい起動から消される | 最新版で再現 → Pi のヘッダを見る → issue | [systemd/](systemd/) |
 | WebKit | メーターで避けている 3 つ (SVG 子要素の CSS filter / SVG text の text-shadow / CSS `d`) のバグの地図と確認ページ | Safari と車の WPE で `svg-compat.html` を撮る | [webkit/](webkit/) |
 

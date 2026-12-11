@@ -235,3 +235,12 @@ It applies cleanly and builds without new warnings (bcm2711_defconfig, arm64, W=
 - 作ったモジュールの srcversion が Pi の元のものと違ったのは、外から（`M=`）作ったため。
   元のパッケージと同じ commit（`60ea684a8`）から作り、.text・.rodata・.data は
   1 バイトも違わないことを Mac mini で確かめてある
+
+## PR を出した（2026-12-11 23:39）
+
+- **raspberrypi/linux#7854**（`refs/pull/7854/head` = `18d062053`）。宛先 `rpi-6.18.y`、
+  "Allow edits by maintainers" 有り
+- 説明は上の合意文。最後の段落だけ、車の Pi で試した結果に差し替えた
+- 次: 返事を待つ。返事が来たら本人が自分の言葉で答える（Claude は読むのを手伝う）。
+  RPi-Distro/firmware-nonfree#38 への報告の下書きは `contrib/README.md`
+  （例の行を実際に出た行に直し、PR 番号を入れた）。出すかどうかは本人が決める
