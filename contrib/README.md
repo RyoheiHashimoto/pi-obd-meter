@@ -193,7 +193,7 @@ golang/go#60940・#46935）。
 | Linux カーネル | 道具が書いた部分は隠さず書く。`Signed-off-by` は人だけ（2026-12-06、mainline の `generated-content.rst`・`coding-assistants.rst`） | 上流のコミットに `Assisted-by:` が入っている。バックポートでも残る |
 | WebKit | 使ってよいが、全部理解していること、自分でテストすること。不慣れな分野なら AI を使ったと書く（2026-12-05、webkit.org） | 最初の数本は自分で理解できる小さいものから |
 | Raspberry Pi のカーネル | 独自の決まりは見当たらない（2026-12-06、リポジトリの `.github` と README） | カーネルの決まりに従う |
-| cantools | 決まりは無い。取り込まれた PR に `Co-Authored-By: Claude` が付いたものもある（2026-12-07、README と履歴） | 中身を説明できること、テストが通ること |
+| cantools | 文書になった決まりは無い。取り込まれた PR に `Co-Authored-By: Claude` が付いたものもある（2026-12-07、README と履歴）。**ただし本人の #834 で andlaus が「AI が出したコメントは、議論として意味が通るか確かめてから出して。そのまま貼らないで」と書いている**（2026-09-12） | 中身を説明できること、テストが通ること。コメントは本人の言葉で |
 | Wireshark | 使ってよいが `Assisted-by: <道具>` で書く。**`Co-Authored-By` とセッションの URL は不可**（2026-12-10、`CONTRIBUTING.md`・`AGENTS.md`、CI が警告する） | 行の形を変える |
 | BlueZ | `Assisted-by: AGENT:MODEL` で書く（2026-12-10、`doc/coding-assistants.rst`） | 同上 |
 | Raspberry Pi の公式ドキュメント | 使ってよいが、**AI を共同作者として書かない**。書くと消される（2026-12-10、`CONTRIBUTING.md`） | 行を付けない |
