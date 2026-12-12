@@ -1,4 +1,4 @@
-From aabe94428ef3bc6d105da02c208e77ab2e074534 Mon Sep 17 00:00:00 2001
+From 149fe055913bccb1b8e62d30893ed0b9a91fb441 Mon Sep 17 00:00:00 2001
 From: RyoheiHashimoto <laurel.medalist12@gmail.com>
 Date: Fri, 11 Dec 2026 16:06:14 +0000
 Subject: [PATCH] c_source: saturate integer signals to their raw range in
@@ -25,9 +25,6 @@ outside them still need is_in_phys_range().  Its comment now says so.
 
 The motohawk Enable signal is 1 bit long, so the tests that encoded 5.0
 and values up to 256 into it now expect 1.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01Ccyn3Rs47btUDXXgUJup7K
 ---
  src/cantools/database/can/c_source.py         |  106 +-
  tests/files/c_source/abs.c                    |  201 +-
