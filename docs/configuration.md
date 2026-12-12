@@ -163,7 +163,7 @@ OTA からも更新できないため、UI の更新が車に届かない状態�
 
 | パラメータ | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `eco_gradient_max_kmpl` | float | `15` | ECO 行 (平均燃費) の HSL グラデーション最大値 (km/L)。0 km/L = 赤、この値 = 緑。瞬間燃費の色には使わない (2026-10-16 から。`docs/meter-indicators.md`) |
+| `eco_gradient_max_kmpl` | float | `15` | 2026-12-11 までは ECO 行 (平均燃費) の HSL グラデーション最大値 (km/L、0 km/L = 赤、この値 = 緑) だった。**2026-12-12 から画面の色には使わない** (ECO 行の色は瞬間燃費と平均燃費の比で決める。`docs/meter-indicators.md`)。`/api/config` の TRIP 警告距離 (`trip_warn_km`・`trip_danger_km`) の導出には今も使う |
 
 ---
 

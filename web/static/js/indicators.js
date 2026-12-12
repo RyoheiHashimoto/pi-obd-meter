@@ -153,7 +153,7 @@ let atfValEl, atfIconEl, atfLabelEl;  // 2画面目(#178)で再利用する
 let coolantColdMax = 60;
 let coolantNormalMax = 100;
 let coolantWarningMax = 104;
-let ecoGradientMax = 15;
+let ecoGradientMax = 15;  // 2026-12-12 から ECO 行の色には使っていない (ecoHueOf)。config からは今も届く
 
 export function setCoolantThresholds(cold, normal, warning) {
   coolantColdMax = cold;
@@ -245,7 +245,7 @@ const INST_MAX_KML = 99.99;   // 平均燃費と同じ上限
 // 赤になるのは 2.5 km/L 未満だけで、全開加速 (4〜5 km/L) は赤寄りの橙になる (そのときの
 // バキュームも同じ)。停車中は、水温 75℃ 以上でエアコン OFF が中央 0.62 L/h で黄緑〜緑、
 // ON が中央 0.94 L/h で黄、冷えたとき (水温 60℃ 未満) が中央 1.24 L/h で橙。
-// ECO 行 (平均燃費) の色は別の決め方 (eco_gradient_max_kmpl)。
+// ECO 行の色は、この瞬間燃費を平均燃費と比べて決める (下の ecoHueOf)。
 const INST_HUE_TOP = 180;
 const instCol = (frac) => `hsl(${(1 - frac) * INST_HUE_TOP}, 100%, 55%)`;
 
@@ -373,6 +373,26 @@ function updateInstantEco(d, obdOn, mapKpa, now) {
     instMode = mode;
     instTextAt = now;
   }
+  return { mode, all };   // ECO 行の色に使う
+}
+
+// ECO 行の色は、瞬間燃費 (上と同じ 0.6 秒の合計) を平均燃費と比べて決める (2026-12-12)。
+// 数字は平均燃費のままで、色は「いまの走りが平均を上げているか下げているか」を表す。
+// 踏めば次の 0.6 秒で色が変わる (ユーザーと決めた。直近 500m の窓と比べて選んだ)。
+//   平均と同じ = 黄緑 (90)、半分 = 赤 (0)、2 倍 = 水色 (180)。間は比の対数でなめらかに。
+//   赤〜水色の並びは瞬間燃費と同じ。燃料カット中 (99.99) は水色に張り付く
+// 停車・低速 (瞬間燃費が L/h のとき) と、合計がまだたまっていないときは黄 (60) で止める。
+// 止まっている間は計算上いつも「一番悪い」(距離 0) だが、平均の下がり方は加速中よりずっと
+// ゆるい。黄は比で言えば 0.79 倍 (少し悪い) にあたる。6/9 の試作でも停車は黄だった。
+// 2026-08-28〜10-18 の走行ログ 207 回 (約 118 時間) で数えると、比を 0.7/0.9/1.1/1.3 倍で
+// 5 段に分けたときの色の段は走行中 1 分に 17 回変わる (直近 500m なら 4.2 回、1km なら 2.4 回)。
+// 走行中の比の中央は 1.17 倍 (平均には停車中の燃料も入っているので、走っていれば上に出やすい)。
+const ECO_HUE_SAME = 90;
+const ECO_HUE_STOP = 60;
+function ecoHueOf(inst, avg) {
+  if (inst.mode !== 'km/L') return ECO_HUE_STOP;
+  const r = instKmL(inst.all) / avg;
+  return Math.max(0, Math.min(INST_HUE_TOP, ECO_HUE_SAME + 90 * Math.log2(r)));
 }
 
 // --- アイコン生成 ---
@@ -639,14 +659,15 @@ export function updateIndicators(dom, d, conf) {
   if (!mapRaf) mapRaf = requestAnimationFrame(lerpMap);
 
   // 瞬間燃費 (バキューム計の中)
-  updateInstantEco(d, d.obd_connected !== false, mapKpa, performance.now());
+  const inst = updateInstantEco(d, d.obd_connected !== false, mapKpa, performance.now());
 
-  // ECO 平均燃費 (Row 0) — 色も平均燃費で決める (0 km/L 赤 → ecoGradientMax 以上で緑)。
-  // 以前は色だけ瞬間燃費で、数字と色が別の値を指していた。瞬間燃費はバキューム計の中に出す
+  // ECO 平均燃費 (Row 0) — 数字は平均燃費、色は瞬間燃費を平均と比べて決める (ecoHueOf)。
+  // 2026-10-02〜12-11 は色も平均燃費の値 (0 km/L 赤 → eco_gradient_max_kmpl 以上で緑) で、
+  // ふだんのタンク平均 (11.8〜13.9 km/L) ではずっと緑のまま動かなかった
   const avgEco = Math.min(d.avg_fuel_economy || 0, 99.99);
   const hasAvg = avgEco > 0.1;
   ecoValEl.textContent = hasAvg ? avgEco.toFixed(2) : '--';
-  const ecoCol = hasAvg ? `hsl(${Math.min(avgEco / ecoGradientMax, 1) * 153}, 100%, 55%)` : '#fff';
+  const ecoCol = hasAvg ? `hsl(${ecoHueOf(inst, avgEco)}, 100%, 55%)` : '#fff';
   ecoValEl.setAttribute('fill', ecoCol);
   ecoIconEls.outline.setAttribute('stroke', ecoCol);
   ecoIconEls.vein.setAttribute('stroke', ecoCol);
