@@ -11,8 +11,11 @@
   --color-red: #f44336;
   --color-blue: #29b6f6;
 
-  /* 琥珀色。給油ダイアログの「送信待ち」に使う */
-  --color-amber: #ffb74d;
+  /* 計器の色 (gauge.js の GREEN・CYAN・YELLOW・ORANGE と同じ値)。給油ダイアログで使う */
+  --gauge-green: #69f0ae;
+  --gauge-cyan: #26c6da;
+  --gauge-yellow: #ffeb3b;
+  --gauge-orange: #ff9800;
 
   /* --- Fonts --- */
   --font-display: 'Orbitron', monospace;
@@ -83,143 +86,172 @@ body {
 
 /* --- 給油ダイアログ (#120) --- */
 /*
- * 停車中だけ出る。入力は無く、自動検出の進み具合を見せるだけ。
+ * 停車中だけ出る。入力は無く、自動で検出した給油の結果を見せるだけ。
  * pointer-events を持たないので、画面3秒長押しのキオスク終了は効いたまま。
- * 日本語は Share Tech Mono に字が無く、実機のフォールバックに落ちるため
- * 明示してある。
+ * 出るとき・消えるときの動きは transform と opacity だけで、時間は refuel.js と揃える。
  */
 .refuel {
   position: fixed;
-  left: 100px;
-  top: 50%;
-  width: 600px;
-  transform: translateY(-50%);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding: 28px 32px;
-  background: rgba(26, 26, 34, 0.97);
-  border: 1.5px solid #3a3a46;
-  border-radius: 14px;
-  font-family: 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif;
+  inset: 0;
+  background: #000;
+  color: var(--color-text);
   z-index: 100;
   pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.2s ease-out;
 }
-/* display:flex が [hidden] の display:none に勝つため、明示的に消す */
-.refuel[hidden],
-.refuel-head [hidden],
-.refuel-note[hidden],
-.refuel-prev[hidden] {
+.refuel[hidden] {
   display: none;
 }
+.refuel.is-in {
+  opacity: 1;
+}
+.refuel.is-in.is-out {
+  opacity: 0;
+  transition: opacity 0.25s linear 0.4s;
+}
 
-.refuel-head {
+.refuel-banner {
+  position: absolute;
+  left: 0;
+  top: 40px;
+  width: 560px;
+  height: 80px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  background: var(--gauge-green);
+  clip-path: polygon(0 0, 100% 0, 520px 100%, 0 100%);
+  transform: translateX(-600px);
+}
+.refuel.is-in .refuel-banner {
+  transform: none;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.1s;
+}
+.refuel.is-in.is-out .refuel-banner {
+  transform: translateX(-860px);
+  transition: transform 0.35s cubic-bezier(0.5, 0, 0.9, 0.4);
 }
 .refuel-title {
-  font-size: 30px;
-  font-weight: 700;
-  color: var(--color-text);
-}
-.refuel-badge {
-  padding: 4px 16px;
-  border: 2px solid;
-  border-radius: 999px;
-  font-size: 20px;
-  font-weight: 700;
-}
-.refuel-badge.is-full {
-  color: var(--color-green);
-  border-color: var(--color-green);
-}
-.refuel-badge.is-partial {
-  color: var(--color-blue);
-  border-color: var(--color-blue);
-}
-
-.refuel-steps {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.refuel-step {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.refuel-connector {
-  width: 36px;
-  height: 2px;
-  background: #3a3a46;
-}
-.refuel-dot {
-  width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: var(--color-surface);
-}
-.refuel-dot.is-done {
-  background: var(--color-green);
-  box-shadow: 0 0 12px var(--color-green);
-}
-.refuel-dot.is-active {
-  background: var(--color-orange);
-  box-shadow: 0 0 12px var(--color-orange);
-}
-.refuel-dot.is-waiting {
-  background: var(--color-amber);
-}
-.refuel-dot.is-pending {
-  background: var(--color-surface);
-  border: 2px solid #4a4a56;
-}
-.refuel-step-label {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--color-text);
-}
-.refuel-step-label.is-active {
-  color: var(--color-orange);
-}
-.refuel-step-label.is-waiting {
-  color: var(--color-amber);
-}
-.refuel-step-label.is-pending {
-  color: #6a6a74;
-}
-
-.refuel-note,
-.refuel-prev {
-  padding-top: 20px;
-  border-top: 1px solid #3a3a46;
-}
-.refuel-note {
-  font-size: 20px;
-  color: var(--color-muted);
-}
-.refuel-prev {
-  display: flex;
-  align-items: baseline;
-  gap: 20px;
-}
-.refuel-prev-label {
-  font-size: 20px;
-  color: var(--color-muted);
-}
-.refuel-prev-val {
+  margin-left: 36px;
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: 50px;
+  font-weight: 900;
+  font-style: italic;
+  color: #04140c;
+}
+
+.refuel-status {
+  position: absolute;
+  right: 60px;
+  top: 48px;
+  text-align: right;
+  opacity: 0;
+}
+.refuel.is-in .refuel-status {
+  opacity: 1;
+  transition: opacity 0.2s linear 0.5s;
+}
+.refuel.is-in.is-out .refuel-status {
+  opacity: 0;
+  transition: opacity 0.3s linear;
+}
+.refuel-level {
+  font-family: var(--font-display);
+  font-size: 32px;
   font-weight: 700;
-  color: var(--color-text);
+  line-height: 36px;
 }
-.refuel-prev-note {
-  font-size: 16px;
-  color: #6a6a74;
+.refuel-level.is-full { color: var(--gauge-green); }
+.refuel-level.is-partial { color: var(--gauge-cyan); }
+.refuel-save {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  line-height: 30px;
 }
+.refuel-save-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.refuel-save.is-saved { color: var(--color-muted); }
+.refuel-save.is-saved .refuel-save-dot { background: var(--gauge-green); }
+.refuel-save.is-sending { color: var(--gauge-yellow); }
+.refuel-save.is-sending .refuel-save-dot { background: var(--gauge-yellow); }
+
+.refuel-row {
+  --i: 0;
+  position: absolute;
+  left: 60px;
+  top: calc(150px + var(--i) * 76px);
+  width: 680px;
+  height: 74px;
+  border-bottom: 2px solid #2c2c36;
+  opacity: 0;
+  transform: translateX(160px);
+}
+.refuel-row.is-eco { --i: 1; }
+.refuel-row.is-diff { --i: 2; }
+.refuel-row.is-dist { --i: 3; }
+.refuel.is-in .refuel-row {
+  opacity: 1;
+  transform: none;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.15s linear;
+  transition-delay: calc(0.5s + var(--i) * 0.32s);
+}
+.refuel.is-in.is-out .refuel-row {
+  /* opacity も 0 へ。出きる前に引っ込めたとき、まだ出ていない行が現れないように */
+  opacity: 0;
+  transform: translateX(-860px);
+  transition: transform 0.35s cubic-bezier(0.5, 0, 0.9, 0.4), opacity 0.1s linear;
+  transition-delay: calc((var(--i) + 1) * 0.05s), calc((var(--i) + 1) * 0.05s + 0.25s);
+}
+.refuel-label,
+.refuel-val,
+.refuel-unit {
+  position: absolute;
+  bottom: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.refuel-label {
+  left: 0;
+  font-family: var(--font-mono);
+  font-size: 34px;
+  color: #bbb;
+}
+.refuel-val {
+  right: 120px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 45px;
+  font-weight: 700;
+}
+.refuel-row.is-fuel .refuel-val { font-size: 56px; }
+.refuel-val.is-up { color: var(--gauge-green); }
+.refuel-val.is-down { color: var(--gauge-orange); }
+.refuel-val.is-flat { color: #777; }
+.refuel-unit {
+  left: 576px;
+  font-family: var(--font-mono);
+  font-size: 30px;
+}
+.refuel-arrow {
+  width: 0;
+  height: 0;
+  border: 0 solid transparent;
+  border-left-width: 18px;
+  border-right-width: 18px;
+}
+.refuel-val.is-up .refuel-arrow { border-bottom: 31px solid currentColor; }
+.refuel-val.is-down .refuel-arrow { border-top: 31px solid currentColor; }
+.refuel-val.is-flat .refuel-arrow { display: none; }
 
 /* --- Right panel indicators --- */
 .ind-row {

@@ -1,32 +1,50 @@
 // ============================================================
-// 給油ダイアログ (#120) — 自動検出の進み具合を停車中に見せる
+// 給油ダイアログ (#120) — 給油の結果を停車中に見せる
 // ============================================================
 //
-// 出すのは「検出 → 記録 → トリップリセット」の3段階だけ。入力は無い。
-// 給油量はレシートとの較正用で、運転者が打ち込むものではない。
+// 自動で検出した給油の結果を、画面いっぱいに 4 行で出す (2026-12-25 に作り直した。
+// それまでは「検出 → 記録 → トリップリセット」の進み具合だけだった)。
+//   FUEL      入った量の推定 (internal/fuel/result.go)
+//   ECONOMY   前のタンクの燃費。満タンから満タンなら 距離 ÷ 入った量
+//   VS LAST   その前のタンクとの燃費の差。比べる相手が無い最初の 1 回は --
+//   DISTANCE  前のタンクで走った距離
+// 右上は FULL (満タン) / PARTIAL (途中で止めた) と、GAS に記録できたか
+// (SENDING = 送っている途中・WiFi 待ち、SAVED = 記録できた)。入力は無い。
+//
+// d.refuel が届いている間だけ出す。出す・引っ込める判断は Go 側 (refuel_ui.go) で、
+// 走り出したとき・終わって 20 秒たったときに届かなくなる。出入りの動きは CSS の
+// transition で、.is-in / .is-out を付け替えるだけ。
 //
 // pointer-events を持たせないので、画面3秒長押しのキオスク終了は
 // ダイアログが出ていても今までどおり効く。
 
-const STAGE_DETECTED = 1;
 const STAGE_RECORDED = 2;
-const STAGE_TRIP_RESET = 3;
 
-let el = null; // { root, badge, steps: [...], note, prev, prevKm, prevEco }
+const ROW_DELAY_MS = 500;   // 最初の行が出るまで (meter.css の .refuel-row と同じ)
+const ROW_STEP_MS = 320;    // 行ごとのずれ (同上)
+const COUNT_MS = 600;       // 数字が 0 から上がりきるまで
+const OUT_MS = 650;         // 消える動きの長さ。過ぎたら要素ごと隠す
 
-function div(cls, parent) {
+const ROWS = [
+  { key: 'fuel', label: 'FUEL', unit: 'L', digits: 1 },
+  { key: 'eco', label: 'ECONOMY', unit: 'km/L', digits: 2 },
+  { key: 'diff', label: 'VS LAST', unit: 'km/L', digits: 2 },
+  { key: 'dist', label: 'DISTANCE', unit: 'km', digits: 1 },
+];
+
+let el = null;        // { root, level, save, saveText, rows: [{ val, arrow, num }] }
+let shown = false;
+let startedAt = 0;    // 出し始めた時刻 (数字を上げる基準)
+let values = {};      // 行ごとの値。null は「無い」
+let raf = 0;
+let hideTimer = 0;
+
+function div(cls, parent, text) {
   const n = document.createElement('div');
   n.className = cls;
+  if (text) n.textContent = text;
   if (parent) parent.appendChild(n);
   return n;
-}
-
-function step(parent, label) {
-  const row = div('refuel-step', parent);
-  const dot = div('refuel-dot', row);
-  const text = div('refuel-step-label', row);
-  text.textContent = label;
-  return { row, dot, text, label };
 }
 
 // createRefuelDialog はダイアログの DOM を1度だけ作る（初期状態は非表示）。
@@ -34,86 +52,99 @@ export function createRefuelDialog(parent) {
   const root = div('refuel', parent || document.body);
   root.hidden = true;
 
-  const head = div('refuel-head', root);
-  const title = div('refuel-title', head);
-  title.textContent = '給油を検出しました';
-  const badge = div('refuel-badge', head);
+  const banner = div('refuel-banner', root);
+  div('refuel-title', banner, 'REFUELED');
 
-  const steps = div('refuel-steps', root);
-  const sDetect = step(steps, '検出');
-  div('refuel-connector', steps);
-  const sRecord = step(steps, '記録');
-  div('refuel-connector', steps);
-  const sTrip = step(steps, 'トリップリセット');
+  const status = div('refuel-status', root);
+  const level = div('refuel-level', status);
+  const save = div('refuel-save', status);
+  div('refuel-save-dot', save);
+  const saveText = document.createElement('span');
+  save.appendChild(saveText);
 
-  const note = div('refuel-note', root);
-  note.hidden = true;
+  const rows = ROWS.map((r) => {
+    const row = div(`refuel-row is-${r.key}`, root);
+    div('refuel-label', row, r.label);
+    const val = div('refuel-val', row);
+    // ▲▼ は数字の書体に字が無いので、CSS の三角で描く
+    const arrow = r.key === 'diff' ? div('refuel-arrow', val) : null;
+    const num = document.createElement('span');
+    val.appendChild(num);
+    div('refuel-unit', row, r.unit);
+    return { val, arrow, num };
+  });
 
-  const prev = div('refuel-prev', root);
-  prev.hidden = true;
-  const prevLabel = div('refuel-prev-label', prev);
-  prevLabel.textContent = '前のタンク';
-  const prevKm = div('refuel-prev-val', prev);
-  const prevEco = div('refuel-prev-val', prev);
-  const prevNote = div('refuel-prev-note', prev);
-  prevNote.textContent = 'Pi計算';
-
-  el = { root, badge, steps: [sDetect, sRecord, sTrip], note, prev, prevKm, prevEco };
+  el = { root, level, save, saveText, rows };
   return el;
 }
 
-function setState(s, state) {
-  s.dot.className = `refuel-dot is-${state}`;
-  s.text.className = `refuel-step-label is-${state}`;
+// 0 以下は「分からない」なので出さない
+const known = (v) => (v > 0 ? v : null);
+
+function paintNumbers(now) {
+  let running = false;
+  ROWS.forEach((r, i) => {
+    const v = values[r.key];
+    const num = el.rows[i].num;
+    if (v === null) {
+      num.textContent = '--';
+      return;
+    }
+    const t = Math.max(0, Math.min(1, (now - startedAt - ROW_DELAY_MS - i * ROW_STEP_MS) / COUNT_MS));
+    if (t < 1) running = true;
+    num.textContent = (Math.abs(v) * (1 - (1 - t) ** 3)).toFixed(r.digits);
+  });
+  raf = running && shown ? requestAnimationFrame(paintNumbers) : 0;
+}
+
+function show() {
+  clearTimeout(hideTimer);
+  shown = true;
+  el.root.hidden = false;
+  el.root.classList.remove('is-out', 'is-in');
+  void el.root.offsetWidth; // 出る前の位置を確定させてから動かす
+  el.root.classList.add('is-in');
+  startedAt = performance.now();
+}
+
+function hide(now) {
+  // 消える動きの途中でも、now なら打ち切って隠す
+  if (!shown && !(now && !el.root.hidden)) return;
+  shown = false;
+  cancelAnimationFrame(raf);
+  raf = 0;
+  clearTimeout(hideTimer);
+  if (now) {
+    el.root.hidden = true;
+    return;
+  }
+  el.root.classList.add('is-out');
+  hideTimer = setTimeout(() => { el.root.hidden = true; }, OUT_MS);
 }
 
 // updateRefuelDialog はリアルタイムデータを受けて表示を更新する。
-// d.refuel が無ければ隠す（走行中・検出なし・表示期限切れ）。
+// d.refuel が無ければ引っ込める（走行中・検出なし・表示期限切れ）。
 export function updateRefuelDialog(d) {
   if (!el) return;
   const r = d && d.refuel;
   if (!r || d.obd_connected === false) {
-    el.root.hidden = true;
+    // ACC OFF では画面全体が消えていくので、動かさずに引っ込める
+    hide(!!d && d.obd_connected === false);
     return;
   }
 
-  const stage = r.stage || STAGE_DETECTED;
-  const wifi = d.wifi_connected !== false;
+  el.level.textContent = r.full_tank ? 'FULL' : 'PARTIAL';
+  el.level.className = `refuel-level ${r.full_tank ? 'is-full' : 'is-partial'}`;
+  const saved = (r.stage || 0) >= STAGE_RECORDED;
+  el.saveText.textContent = saved ? 'SAVED' : 'SENDING';
+  el.save.className = `refuel-save ${saved ? 'is-saved' : 'is-sending'}`;
 
-  // 満タンは量を出さない。センダーが上限でクリップしていて、
-  // 跳躍量から出した数字には根拠が無い (refuel.go の FullTankPt)。
-  if (r.full_tank) {
-    el.badge.textContent = '満タン';
-    el.badge.className = 'refuel-badge is-full';
-    el.badge.hidden = false;
-  } else if (r.amount_l > 0) {
-    el.badge.textContent = `約 ${r.amount_l.toFixed(1)} L（推定）`;
-    el.badge.className = 'refuel-badge is-partial';
-    el.badge.hidden = false;
-  } else {
-    el.badge.hidden = true;
-  }
+  const diff = typeof r.eco_diff_kmpl === 'number' ? r.eco_diff_kmpl : null;
+  values = { fuel: known(r.amount_l), eco: known(r.prev_eco_kmpl), diff, dist: known(r.prev_trip_km) };
+  // 表示は小数 2 桁なので、0.00 になる差には矢印も色も付けない
+  const dir = diff === null || Math.abs(diff) < 0.005 ? 'is-flat' : diff > 0 ? 'is-up' : 'is-down';
+  el.rows[2].val.className = `refuel-val ${dir}`;
 
-  setState(el.steps[0], 'done');
-  if (stage >= STAGE_RECORDED) {
-    setState(el.steps[1], 'done');
-  } else {
-    setState(el.steps[1], wifi ? 'active' : 'waiting');
-  }
-  setState(el.steps[2], stage >= STAGE_TRIP_RESET ? 'done' : 'pending');
-
-  const waiting = stage < STAGE_RECORDED && !wifi;
-  el.note.hidden = !waiting;
-  if (waiting) {
-    el.note.textContent = 'WiFi 未接続。記録は保存してあり、つながり次第送ります';
-  }
-
-  const hasPrev = stage >= STAGE_TRIP_RESET && r.prev_trip_km > 0;
-  el.prev.hidden = !hasPrev;
-  if (hasPrev) {
-    el.prevKm.textContent = `${r.prev_trip_km.toFixed(1)} km`;
-    el.prevEco.textContent = r.prev_eco_kmpl > 0 ? `${r.prev_eco_kmpl.toFixed(1)} km/L` : '--';
-  }
-
-  el.root.hidden = false;
+  if (!shown) show();
+  if (!raf) paintNumbers(performance.now());
 }

@@ -39,14 +39,19 @@ const (
 //
 // ポイント (燃料センダーの生値) は画面に出さない。運転者にとって意味のある
 // 単位ではないうえ、センダーは両端でクリップするので「95pt」は「上限に
-// 達した」以上のことを言えない。満タンなら満タンとだけ、部分給油なら
-// 推定であることを添えてリットルで出す。
+// 達した」以上のことを言えない。
+//
+// 2026-12-25 から満タンでも量を出す。それまでは根拠が無いとして出して
+// いなかったが、前のタンクで使った量と平均するとレシートとの差は平均 1L ほどに
+// 収まる (internal/fuel/result.go)。
 type RefuelUI struct {
 	Stage       int     `json:"stage"`                   // 1=検出 2=記録 3=トリップリセット
-	FullTank    bool    `json:"full_tank"`               // 満タン。量は出せない
-	AmountL     float64 `json:"amount_l,omitempty"`      // 部分給油の推定量 (L)
+	FullTank    bool    `json:"full_tank"`               // 満タンまで入れたか
+	AmountL     float64 `json:"amount_l,omitempty"`      // 入った量の推定 (L)
 	PrevTripKm  float64 `json:"prev_trip_km,omitempty"`  // 前のタンクで走った距離
-	PrevEcoKmpl float64 `json:"prev_eco_kmpl,omitempty"` // 前のタンクの平均燃費 (Pi 計算)
+	PrevEcoKmpl float64 `json:"prev_eco_kmpl,omitempty"` // 前のタンクの燃費 (km/L)
+	// その前のタンクとの燃費の差。比べる相手が無ければ出さない (最初の 1 回)。
+	EcoDiffKmpl *float64 `json:"eco_diff_kmpl,omitempty"`
 }
 
 // refuelUIState は給油ダイアログの進み具合を持つ。
@@ -58,6 +63,7 @@ type refuelUIState struct {
 	amountL        float64
 	prevTripKm     float64
 	prevEcoKmpl    float64
+	ecoDiffKmpl    *float64
 	doneAt         time.Time // トリップのリセットまで終わった時刻
 }
 
@@ -84,7 +90,23 @@ func (app *App) noteRefuelDetected(ev *fuel.Event) bool {
 		fullTank:       ev.FullTank,
 		amountL:        ev.AmountL,
 	}
+	app.refuelUI.applyResult(ev) // 前回の起動で畳んであれば、値はもう揃っている
 	return true
+}
+
+// applyResult は給油の結果 (量・前のタンクの距離と燃費・差) を表示に写す。
+// まだトリップを畳んでいなければ何もしない。
+func (s *refuelUIState) applyResult(ev *fuel.Event) {
+	if ev == nil || !ev.TripFolded {
+		return
+	}
+	s.prevTripKm = ev.PrevTripKm
+	s.prevEcoKmpl = ev.PrevEcoKmpl
+	if r := ev.Result; r != nil {
+		s.amountL = r.AmountL
+		s.prevEcoKmpl = r.EcoKmpl
+		s.ecoDiffKmpl = r.EcoDiffKmpl
+	}
 }
 
 // noteRefuelRecorded は GAS への記録が済んだことを記録する。
@@ -102,7 +124,8 @@ func (app *App) noteRefuelRecorded() {
 }
 
 // noteRefuelTripReset はダイアログを「トリップも畳んだ」まで進める。
-// prevTripKm / prevEcoKmpl はリセット前のトリップの値を渡すこと。
+// prevTripKm / prevEcoKmpl はリセット前のトリップの値を渡すこと。検出時に
+// 畳んで値がもう入っていれば使わない (applyResult の値を上書きしない)。
 //
 // 戻り値は「この呼び出しで進めたか」。既に進んでいれば false。
 // **これを tracker を畳む条件に使ってはいけない。** 畳むのは
@@ -117,8 +140,10 @@ func (app *App) noteRefuelTripReset(prevTripKm, prevEcoKmpl float64) bool {
 		return false // 既に畳んである
 	}
 	app.refuelUI.stage = refuelStageTripReset
-	app.refuelUI.prevTripKm = prevTripKm
-	app.refuelUI.prevEcoKmpl = prevEcoKmpl
+	if app.refuelUI.prevTripKm <= 0 {
+		app.refuelUI.prevTripKm = prevTripKm
+		app.refuelUI.prevEcoKmpl = prevEcoKmpl
+	}
 	app.refuelUI.doneAt = time.Now()
 	app.refuelUI.lastProgressAt = app.refuelUI.doneAt
 	return true
@@ -140,12 +165,24 @@ func (app *App) noteRefuelTripReset(prevTripKm, prevEcoKmpl float64) bool {
 // 送信が滞っていても「完了」に見えてしまう。
 func (app *App) resetTripOnRefuel() {
 	prevKm, prevEco := app.tracker.DistanceKm(), app.tracker.AvgFuelEconomy()
-	if !app.refuel.MarkTripFolded(prevKm, prevEco) {
+	ev := app.refuel.MarkTripFolded(prevKm, prevEco)
+	if ev == nil {
 		return // 既に畳んである (復元されたイベントなど)
 	}
 	app.tracker.ManualReset()
-	slog.Info("トリップリセット", "reason", "給油検出",
-		"prev_trip_km", prevKm, "prev_eco_kmpl", prevEco)
+
+	app.refuelUIMu.Lock()
+	if app.refuelUI != nil && app.refuelUI.detectedAt.Equal(ev.DetectedAt) {
+		app.refuelUI.applyResult(ev)
+	}
+	app.refuelUIMu.Unlock()
+
+	attrs := []any{"reason", "給油検出", "prev_trip_km", prevKm, "prev_eco_kmpl", prevEco}
+	if ev.Result != nil {
+		// レシートと突き合わせるため、画面に出した値も残す
+		attrs = append(attrs, "shown_amount_l", ev.Result.AmountL, "shown_eco_kmpl", ev.Result.EcoKmpl)
+	}
+	slog.Info("トリップリセット", attrs...)
 }
 
 // refuelUISnapshot は画面に渡す状態を返す。出さないときは nil。
@@ -192,5 +229,6 @@ func (app *App) refuelUISnapshot(speedKmh float64) *RefuelUI {
 		AmountL:     s.amountL,
 		PrevTripKm:  s.prevTripKm,
 		PrevEcoKmpl: s.prevEcoKmpl,
+		EcoDiffKmpl: s.ecoDiffKmpl,
 	}
 }

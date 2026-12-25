@@ -478,10 +478,10 @@ func TestMarkTripFoldedSurvivesRestart(t *testing.T) {
 		t.Fatal("検出直後に畳んだことになっている")
 	}
 
-	if !d.MarkTripFolded(377.7, 11.1) {
+	if d.MarkTripFolded(377.7, 11.1) == nil {
 		t.Fatal("1回目の記録に失敗")
 	}
-	if d.MarkTripFolded(0.2, 9.9) {
+	if d.MarkTripFolded(0.2, 9.9) != nil {
 		t.Fatal("2回目が通った。畳む前の値が上書きされてしまう")
 	}
 
@@ -497,7 +497,7 @@ func TestMarkTripFoldedSurvivesRestart(t *testing.T) {
 	if ev2.PrevTripKm != 377.7 || ev2.PrevEcoKmpl != 11.1 {
 		t.Fatalf("値が違う: km=%v eco=%v", ev2.PrevTripKm, ev2.PrevEcoKmpl)
 	}
-	if d2.MarkTripFolded(0.3, 9.0) {
+	if d2.MarkTripFolded(0.3, 9.0) != nil {
 		t.Fatal("復元後に畳み直せてしまう")
 	}
 }

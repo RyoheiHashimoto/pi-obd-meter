@@ -384,6 +384,13 @@ type Event struct {
 	TripFolded  bool    `json:"trip_folded,omitempty"`
 	PrevTripKm  float64 `json:"prev_trip_km,omitempty"`
 	PrevEcoKmpl float64 `json:"prev_eco_kmpl,omitempty"`
+
+	// JumpPt はこの給油だけの跳躍。DeltaPt は、前の給油をまだ送れていないときに
+	// 2 回分をまとめた値になるので、画面に出す量には使えない。
+	JumpPt float64 `json:"jump_pt,omitempty"`
+
+	// Result は画面に出す値。トリップを畳むときに MarkTripFolded が書く。
+	Result *Result `json:"result,omitempty"`
 }
 
 // ID は給油ごとの識別子。GAS が同じ給油を 2 回記録しないために送る。
@@ -403,22 +410,43 @@ func (e *Event) ID() string {
 // イベントへ書き、その場で永続化する。
 //
 // 保存まで行うのは、次の起動で復元したときに「もう畳んだ」と分かる必要が
-// あるため。戻り値は書けたかどうか。既に畳んである、または検出中の給油が
-// 無ければ false。
-func (d *Detector) MarkTripFolded(prevTripKm, prevEcoKmpl float64) bool {
+// あるため。戻り値は書いたあとのイベントの写し。既に畳んである、または検出中の
+// 給油が無ければ nil。写しを返すのは、呼び出し側が Event() で取り直すと、その間に
+// 送信ゴルーチンが ClearEvent で消していることがあるため。
+//
+// 画面に出す値 (Result) もここで決める。前のタンクの距離と燃費が揃うのは
+// この時点だけで、次の給油と比べるための燃費も同じ保存に載せる。
+func (d *Detector) MarkTripFolded(prevTripKm, prevEcoKmpl float64) *Event {
 	d.mu.Lock()
+	defer d.mu.Unlock()
 	if d.event == nil || d.event.TripFolded {
-		d.mu.Unlock()
-		return false
+		return nil
 	}
 	d.event.TripFolded = true
 	d.event.PrevTripKm = prevTripKm
 	d.event.PrevEcoKmpl = prevEcoKmpl
-	cur := d.current
-	d.mu.Unlock()
 
-	d.save(cur)
-	return true
+	jump := d.event.JumpPt
+	if jump <= 0 {
+		jump = d.event.DeltaPt // JumpPt を持たない版が残したイベント
+	}
+	// 前の給油が満タンだったか分からないとき (この項目を持たない版からの
+	// 引き継ぎ) は満タンと見なす。記録のある給油はすべて満タンで、外れていても
+	// maxEstimateGapL が大きな食い違いを止める。
+	prevFull := d.lastFull == nil || *d.lastFull
+	r := calcResult(jump, prevTripKm, prevEcoKmpl, d.event.FullTank && prevFull, d.lastEco)
+	d.event.Result = &r
+	if r.EcoKmpl > 0 {
+		d.lastEco = r.EcoKmpl
+	}
+	full := d.event.FullTank
+	d.lastFull = &full
+	folded := *d.event
+
+	// 保存はロックを持ったまま行う (Update・ClearEvent と同じ)。離すと、送信
+	// ゴルーチンの ClearEvent と保存が重なり、送信済みの給油がファイルに戻る。
+	d.save(d.current)
+	return &folded
 }
 
 type state struct {
@@ -435,6 +463,11 @@ type state struct {
 	//
 	// 送信が成功するまでファイルに残し、再起動をまたいで持ち越す。
 	PendingEvent *Event `json:"pending_event,omitempty"`
+
+	// 前の給油のときに画面へ出した燃費と、その給油が満タンだったか。
+	// 次の給油の「前回との差」と、使った量を推定に使えるかの判断に要る。
+	LastEcoKmpl float64 `json:"last_eco_kmpl,omitempty"`
+	LastFull    *bool   `json:"last_full,omitempty"`
 }
 
 // Detector は起動時の燃料残量の跳躍から給油を検出する。
@@ -467,6 +500,9 @@ type Detector struct {
 
 	checked bool   // 判定は起動につき1回だけ
 	event   *Event // 検出した給油 (無ければ nil)
+
+	lastEco  float64 // 前の給油のときに出した燃費 (0 = 無い)
+	lastFull *bool   // 前の給油が満タンだったか (nil = 分からない)
 }
 
 // NewDetector は不揮発の状態を読み込んで検出器を作る。
@@ -481,6 +517,8 @@ func NewDetector(statePath string) *Detector {
 			}
 			// 前回送れなかった給油を引き継ぐ
 			d.event = s.PendingEvent
+			d.lastEco = s.LastEcoKmpl
+			d.lastFull = s.LastFull
 		}
 	}
 	return d
@@ -535,6 +573,7 @@ func (d *Detector) Update(levelPt float64, stopped bool) {
 					BeforePt:   before,
 					AfterPt:    d.current,
 					DeltaPt:    d.current - before,
+					JumpPt:     delta,
 					FullTank:   full,
 				}
 				// 満タンのときは給油量を出さない。
@@ -583,7 +622,8 @@ func (d *Detector) Event() *Event {
 	// 検出側が同じ構造体を書き換えられる。読むのは送信ゴルーチン
 	// (sendMaintenanceStatus)、書くのは OBD ループと MarkTripFolded で、
 	// 別々に動く。
-	// Event の中身は値型だけなので浅いコピーで足りる。
+	// 浅いコピーで足りる。Result だけはポインタだが、MarkTripFolded が新しく
+	// 作って差し替えるだけで、作ったあとに中身を書き換えることは無い。
 	ev := *d.event
 	return &ev
 }
@@ -644,6 +684,8 @@ func (d *Detector) save(pt float64) {
 		LastSettledPt: pt,
 		SavedAt:       time.Now(),
 		PendingEvent:  d.event,
+		LastEcoKmpl:   d.lastEco,
+		LastFull:      d.lastFull,
 	})
 	if err != nil {
 		return

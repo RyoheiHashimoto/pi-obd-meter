@@ -250,7 +250,8 @@ const INST_HUE_TOP = HUE_MAX;
 const instCol = (frac) => rampColor((1 - frac) * INST_HUE_TOP);
 
 // 外側のリングは「燃料の食い方」を 30 個の区切りの点灯数で表す。多いほど・赤いほど食っている。
-//   km/L: 点灯数 = 30 - km/L (1 個 = 1 km/L)。30 km/L 以上 (燃料カット中を含む) は 1 個
+//   km/L: 点灯数 = 30 - km/L (1 個 = 1 km/L)。30 km/L 以上は 1 個、
+//          99.99 (燃料カット中) は 0 個
 //   L/h : 点灯数 = L/h ÷ 0.05 (1 個 = 0.05 L/h)。1.5 L/h 以上は 30 個 (振り切り)
 // 消えている区切りが目盛りの代わりになるので、目盛りの線は置かない。
 // 振り切りは 2026-09-17〜28 の走行ログ (2秒平均) で決めた。
@@ -353,9 +354,11 @@ function updateInstantEco(d, obdOn, mapKpa, now) {
   } else {
     mode = 'km/L';
     text = instKmL(all).toFixed(2);
-    const frac = 1 - Math.min(instKmL(arcOk ? arc : all) / INST_ARC_MAX_KML, 1);
+    const kml = instKmL(arcOk ? arc : all);
+    const frac = 1 - Math.min(kml / INST_ARC_MAX_KML, 1);
     col = instCol(frac);
-    if (arcOk) lit = Math.max(1, Math.round(frac * INST_SEGS));
+    // 99.99 (燃料カット中) は燃料を使っていないので 1 個も点けない (2026-12-25)
+    if (arcOk) lit = kml >= INST_MAX_KML ? 0 : Math.max(1, Math.round(frac * INST_SEGS));
   }
   instValEl.setAttribute('fill', col);
   if (lit === null) {
@@ -424,46 +427,33 @@ function createIconPath(svg, x, y, pathD, size) {
   return p;
 }
 
+// 葉は線画なので、グローも線ごとに太い下敷きを敷く。他のアイコン (塗りつぶし) は
+// 画面上で外側に 2.5px・濃さ 0.45 のグローが出るので、それに合わせる。2026-12-25 までは
+// 輪郭だけに 1.5px・0.4 で、柄には無く、葉だけ光っていないように見えていた。
+// 葉脈には敷かない。点線なので、敷くと葉の中が縞模様になる。
 function createLeafIcon(svg, x, y, size) {
-  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-  g.setAttribute('class', 'acc-dim');
-  g.setAttribute('transform', `translate(${x}, ${y}) rotate(60) scale(${size/20})`);
-  // bloom outline (下敷き)
-  const outlineBloom = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  outlineBloom.setAttribute('d', ICON_LEAF);
-  outlineBloom.setAttribute('fill', 'none');
-  outlineBloom.setAttribute('stroke', '#444');
-  outlineBloom.setAttribute('stroke-width', '3.5');
-  outlineBloom.setAttribute('opacity', '0.4');
-  outlineBloom.setAttribute('stroke-linejoin', 'round');
-  g.appendChild(outlineBloom);
-  const outline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  outline.setAttribute('d', ICON_LEAF);
-  outline.setAttribute('fill', 'none');
-  outline.setAttribute('stroke', '#444');
-  outline.setAttribute('stroke-width', '1.5');
-  g.appendChild(outline);
-  // outline stroke 変更を bloom に同期
-  const origSet = outline.setAttribute.bind(outline);
-  outline.setAttribute = (k, v) => {
-    origSet(k, v);
-    if (k === 'stroke') outlineBloom.setAttribute('stroke', v);
+  const LINE = 1.5;
+  const scale = size / 20;
+  const g = svgEl(svg, 'g', { class: 'acc-dim', transform: `translate(${x}, ${y}) rotate(60) scale(${scale})` });
+  // 重なった所だけ濃くならないよう、濃さは下敷き全体にまとめて掛ける
+  const glow = svgEl(g, 'g', { opacity: 0.45 });
+  const line = (tag, attrs, hasGlow = true) => {
+    const base = { fill: 'none', stroke: '#444', 'stroke-linejoin': 'round', ...attrs };
+    const el = svgEl(g, tag, { ...base, 'stroke-width': LINE });
+    if (!hasGlow) return el;
+    const bloom = svgEl(glow, tag, { ...base, 'stroke-width': LINE + 2 * 2.5 / scale });
+    const origSet = el.setAttribute.bind(el);
+    el.setAttribute = (k, v) => {
+      origSet(k, v);
+      if (k === 'stroke') bloom.setAttribute(k, v);
+    };
+    return el;
   };
-  const vein = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-  vein.setAttribute('x1', '0'); vein.setAttribute('y1', '-8');
-  vein.setAttribute('x2', '0'); vein.setAttribute('y2', '10');
-  vein.setAttribute('stroke', '#444');
-  vein.setAttribute('stroke-width', '1.5');
-  vein.setAttribute('stroke-dasharray', '3 2');
-  g.appendChild(vein);
-  const stem = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-  stem.setAttribute('x1', '0'); stem.setAttribute('y1', '13');
-  stem.setAttribute('x2', '0'); stem.setAttribute('y2', '18');
-  stem.setAttribute('stroke', '#444');
-  stem.setAttribute('stroke-width', '1.5');
-  g.appendChild(stem);
-  svg.appendChild(g);
-  return { outline, vein, stem };
+  return {
+    outline: line('path', { d: ICON_LEAF }),
+    vein: line('line', { x1: 0, y1: -8, x2: 0, y2: 10, 'stroke-dasharray': '3 2' }, false),
+    stem: line('line', { x1: 0, y1: 13, x2: 0, y2: 18 }),
+  };
 }
 
 
