@@ -12,7 +12,40 @@ const RPM_R_OFFSET = 24; // 速度アークの外側
 const LERP_SPEED = 0.35;
 const LERP_THRESHOLD = 0.05;
 const LERP_STOP = 0.01;
-const HUE_MAX = 210;
+
+// 計器の色。速度・回転の段階の色と、下のグラデーションの両方がここから取る。
+const RED = '#f44336';
+const ORANGE = '#ff9800';
+const YELLOW = '#ffeb3b';
+const LIME = '#76ff03';    // 黄緑
+const GREEN = '#69f0ae';
+const CYAN = '#26c6da';    // 水色
+const BLUE = '#42a5f5';
+
+// スロットル・バキューム・瞬間燃費・ECO 行のグラデーション (2026-12-25)。
+// 速度計の 7 色を順に通る。それまでは hsl(色相, 100%, 55%) で、色相は近くても鮮やかさと
+// 明るさが速度計と違い、青 (#1a8cff と #42a5f5)・水色・緑が別の色に見えていた。
+//   引数は今までと同じ 0 (赤) 〜 HUE_MAX (青) の目盛り。色の変わる位置を変えないため、
+//   7 色は元の色相での名前の位置に置く (60 = 黄、90 = 黄緑、180 = 水色)
+export const HUE_MAX = 210;
+const RAMP = [[0, RED], [30, ORANGE], [60, YELLOW], [90, LIME], [150, GREEN], [180, CYAN], [HUE_MAX, BLUE]]
+  .map(([h, c]) => [h, [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))]);
+const RAMP_DIM = [38, 38, 38]; // dim = 0 のときの色 (ほぼ消えた灰色)
+
+// hue の色を返す。dim (0〜1) を渡すと、灰色からその色まで混ぜる。
+export function rampColor(hue, dim = 1) {
+  const h = Math.max(0, Math.min(HUE_MAX, hue));
+  let i = 1;
+  while (i < RAMP.length - 1 && h > RAMP[i][0]) i++;
+  const [h0, c0] = RAMP[i - 1];
+  const [h1, c1] = RAMP[i];
+  const t = (h - h0) / (h1 - h0);
+  const rgb = c0.map((v, k) => {
+    const full = v + (c1[k] - v) * t;
+    return Math.round(RAMP_DIM[k] + (full - RAMP_DIM[k]) * dim);
+  });
+  return `rgb(${rgb.join(', ')})`;
+}
 
 let thrIdleBaseline = 11.5;
 let thrMaxPct = 78;
@@ -117,13 +150,13 @@ export function addOffsetShadow(textEl, dx = 2, dy = 3, color = 'rgba(0,0,0,0.6)
 
 // 速度→ゲージ色（ZJ-VE / DYデミオ実用域に合わせた8段階）
 export function speedColor(v) {
-  if (v >= 130) return '#f44336'; // 赤
-  if (v >= 120) return '#ff9800'; // 橙
-  if (v >= 100) return '#ffeb3b'; // 黄
-  if (v >= 80)  return '#76ff03'; // 黄緑（高速）
-  if (v >= 60)  return '#69f0ae'; // 緑（巡航）
-  if (v >= 30)  return '#26c6da'; // 水色（市街地）
-  if (v >= 10)  return '#42a5f5'; // 青（低速）
+  if (v >= 130) return RED;
+  if (v >= 120) return ORANGE;
+  if (v >= 100) return YELLOW;
+  if (v >= 80)  return LIME;   // 高速
+  if (v >= 60)  return GREEN;  // 巡航
+  if (v >= 30)  return CYAN;   // 市街地
+  if (v >= 10)  return BLUE;   // 低速
   return '#78909c'; // 停車・非アクティブ
 }
 
@@ -153,7 +186,7 @@ function createGradientTrack(svg, cx, cy, r, strokeW, startDeg, endDeg, innerCol
 }
 
 // --- ArcAnimator: アーク LERP アニメーション ---
-// value → percentage → angle → arcPath → HSL色 → glow の流れで描画する。
+// value → percentage → angle → arcPath → rampColor → glow の流れで描画する。
 class ArcAnimator {
   constructor({ cx, cy, r, maxVal, lerpSpeed, arcEl, offColor, activeThreshold, labelEl, readoutVal, readoutUnit, formatVal, dimZone }) {
     this.cx = cx;
@@ -192,12 +225,9 @@ class ArcAnimator {
     if (!active) {
       col = this.offColor;
     } else if (this.dimZone > 0 && pct < this.dimZone) {
-      const dim = pct / this.dimZone; // 0→1
-      const lum = 15 + dim * 40;     // 15%→55%
-      const sat = dim * 100;          // 0%→100%
-      col = `hsl(${hue}, ${sat}%, ${lum}%)`;
+      col = rampColor(hue, pct / this.dimZone); // 灰色 → 本来の色
     } else {
-      col = hue < 5 ? '#f44336' : `hsl(${hue}, 100%, 55%)`;
+      col = rampColor(hue);
     }
     this.arcEl.setAttribute('stroke', col);
     applyGlow(this.arcEl, col);

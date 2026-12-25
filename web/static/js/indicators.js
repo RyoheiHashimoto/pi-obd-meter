@@ -2,7 +2,7 @@
 // Indicators — 右パネル MAP メーター + 4行インジケーター
 // ============================================================
 
-import { addOffsetShadow } from './gauge.js';
+import { addOffsetShadow, rampColor, HUE_MAX } from './gauge.js';
 
 // SVG filter glow 無効化 (fake bloom で代替)
 function setFilter(_el, _v) { /* no-op */ }
@@ -64,7 +64,6 @@ const MG_ARC_SWEEP = 270;
 const MG_LERP = 0.35;
 const MG_LERP_TH = 0.05;
 const MG_LERP_STOP = 0.01;
-const HUE_MAX = 210;
 
 // MAP メーター配置
 const MAP_CX = 110;
@@ -181,7 +180,7 @@ function lerpMap() {
   const active = mapCur < 0.01;
   // 色: 0 bar(大気圧/全開)=赤, -1 bar(深い負圧)=青
   const hue = (1 - pct / 100) * HUE_MAX;
-  const col = active ? (hue < 5 ? '#f44336' : `hsl(${hue}, 100%, 55%)`) : '#333';
+  const col = active ? rampColor(hue) : '#333';
   mapArcEl.setAttribute('stroke', col);
   setFilter(mapArcEl, active ? 'url(#glow-strong)' : '');
   mapNeedleEl.setAttribute('stroke', active ? col : '#78909c');
@@ -248,7 +247,7 @@ const INST_MAX_KML = 99.99;   // 平均燃費と同じ上限
 // 冷えたとき (水温 60℃ 未満) が中央 1.24 L/h で橙。
 // ECO 行の色は、この瞬間燃費を平均燃費と比べて決める (下の ecoHueOf)。
 const INST_HUE_TOP = HUE_MAX;
-const instCol = (frac) => `hsl(${(1 - frac) * INST_HUE_TOP}, 100%, 55%)`;
+const instCol = (frac) => rampColor((1 - frac) * INST_HUE_TOP);
 
 // 外側のリングは「燃料の食い方」を 30 個の区切りの点灯数で表す。多いほど・赤いほど食っている。
 //   km/L: 点灯数 = 30 - km/L (1 個 = 1 km/L)。30 km/L 以上 (燃料カット中を含む) は 1 個
@@ -343,7 +342,7 @@ function updateInstantEco(d, obdOn, mapKpa, now) {
   } else if (all.ms < INST_MIN_MS) {
     // 始動直後などで合計がまだたまっていない
     mode = 'none';
-    col = `hsl(${vacHueOf(mapKpa)}, 100%, 55%)`;
+    col = rampColor(vacHueOf(mapKpa));
   } else if (fe === 0) {
     // 停車・低速。少ないほど青、多いほど赤 (km/L と同じく「青が良い」)
     mode = 'L/h';
@@ -669,7 +668,7 @@ export function updateIndicators(dom, d, conf) {
   const avgEco = Math.min(d.avg_fuel_economy || 0, 99.99);
   const hasAvg = avgEco > 0.1;
   ecoValEl.textContent = hasAvg ? avgEco.toFixed(2) : '--';
-  const ecoCol = hasAvg ? `hsl(${ecoHueOf(inst, avgEco)}, 100%, 55%)` : '#fff';
+  const ecoCol = hasAvg ? rampColor(ecoHueOf(inst, avgEco)) : '#fff';
   ecoValEl.setAttribute('fill', ecoCol);
   ecoIconEls.outline.setAttribute('stroke', ecoCol);
   ecoIconEls.vein.setAttribute('stroke', ecoCol);
