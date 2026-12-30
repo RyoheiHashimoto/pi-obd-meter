@@ -107,6 +107,9 @@ func main() {
 	go app.startLocalAPI(ctx)
 	slog.Info("ローカルAPI起動", "meter_url", fmt.Sprintf("http://localhost:%d/meter.html", cfg.LocalAPIPort))
 
+	// --- ネットワーク状態の確認 (表示のループから切り離す。wifiMonitor を参照) ---
+	go app.wifi.run(ctx, wifiCheckInterval)
+
 	// --- WiFi接続後: GASから状態復元 + メンテナンス初回送信 ---
 	go app.initializeFromGAS(ctx)
 
@@ -244,7 +247,7 @@ func (app *App) obdProcessingLoop(ctx context.Context, cancel context.CancelFunc
 
 			if !ev.Connected || ev.Data == nil {
 				// OBD未接続: ステータスだけ更新
-				wifiConnected = checkWiFi()
+				wifiConnected = app.wifi.Up()
 				oil := app.maintMgr.OilStatus()
 				app.updateRealtimeData(RealtimeData{
 					OilAlert:       string(oil.Alert),
@@ -285,7 +288,7 @@ func (app *App) obdProcessingLoop(ctx context.Context, cancel context.CancelFunc
 			if ev.IsFull {
 				lastCoolant = data.CoolantTemp
 				lastMAP = data.IntakeMAP
-				wifiConnected = checkWiFi()
+				wifiConnected = app.wifi.Up()
 				lastFuelEco, lastFuelRate = calcFuelEconomy(data.SpeedKmh, data.RPM, data.EngineLoad, data.MAFAirFlow, ev.HasMAF, data.IntakeMAP, ev.HasMAP, cfg.EngineDisplacementL, cfg.FuelRateCorrection)
 				displayFuelEco = lastFuelEco
 			} else {

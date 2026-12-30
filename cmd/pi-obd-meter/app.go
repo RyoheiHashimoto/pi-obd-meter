@@ -77,6 +77,8 @@ type App struct {
 	fuelEst *fuel.Estimator
 	// Pi 本体の健全性。電圧降下と不正終了を記録する (#124)
 	health *health.Monitor
+	// ネットワークが使えるか。表示のループを待たせないよう別の goroutine で調べる
+	wifi *wifiMonitor
 
 	dataMu     sync.RWMutex
 	latestData RealtimeData
@@ -166,6 +168,7 @@ func newApp(cfg Config) *App {
 		refuel:    fuel.NewDetector(refuelStatePath),
 		fuelEst:   fuel.NewEstimator(fuelEstimatePath, cfg.FuelTankL),
 		health:    health.NewMonitor(healthStatePath),
+		wifi:      newWiFiMonitor(checkWiFi),
 		startedAt: time.Now(),
 	}
 
