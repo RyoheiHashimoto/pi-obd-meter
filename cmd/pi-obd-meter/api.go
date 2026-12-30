@@ -35,6 +35,10 @@ type configResponse struct {
 	CoolantColdMax     int     `json:"coolant_cold_max"`
 	CoolantNormalMax   int     `json:"coolant_normal_max"`
 	CoolantWarningMax  int     `json:"coolant_warning_max"`
+	CoolantWarmMin     int     `json:"coolant_warm_min"`
+	ATFLampYellowMin   int     `json:"atf_lamp_yellow_min"`
+	ATFLampOrangeMin   int     `json:"atf_lamp_orange_min"`
+	ATFLampRedMin      int     `json:"atf_lamp_red_min"`
 }
 
 // healthResponse は /api/health のレスポンス
@@ -179,6 +183,22 @@ func (app *App) buildMux() *http.ServeMux {
 		if coolantWarningMax <= 0 {
 			coolantWarningMax = 104
 		}
+		// 「COLD」「ATF」ランプの境目。設定ファイルは OTA で配られないので、
+		// 書かれていない車でも既定値で点くようにする。
+		coolantWarmMin := app.cfg.CoolantTemp.WarmMin
+		if coolantWarmMin <= 0 {
+			coolantWarmMin = 80
+		}
+		atfLamp := app.cfg.ATFLamp
+		if atfLamp.YellowMin <= 0 {
+			atfLamp.YellowMin = 100
+		}
+		if atfLamp.OrangeMin <= 0 {
+			atfLamp.OrangeMin = 105
+		}
+		if atfLamp.RedMin <= 0 {
+			atfLamp.RedMin = 110
+		}
 		writeJSON(w, configResponse{
 			MaxSpeedKmh:        app.cfg.MaxSpeedKmh,
 			Version:            version,
@@ -194,6 +214,10 @@ func (app *App) buildMux() *http.ServeMux {
 			CoolantColdMax:     coolantColdMax,
 			CoolantNormalMax:   coolantNormalMax,
 			CoolantWarningMax:  coolantWarningMax,
+			CoolantWarmMin:     coolantWarmMin,
+			ATFLampYellowMin:   atfLamp.YellowMin,
+			ATFLampOrangeMin:   atfLamp.OrangeMin,
+			ATFLampRedMin:      atfLamp.RedMin,
 		})
 	})
 

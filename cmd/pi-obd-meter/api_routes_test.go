@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -58,4 +59,56 @@ func TestBuildMux_CoreRoutes(t *testing.T) {
 			t.Errorf("%s が登録されていない", path)
 		}
 	}
+}
+
+// 「COLD」「ATF」ランプの境目が /api/config に出ること。
+//
+// 設定ファイルは OTA で配られない。車の config.json に項目が無くても
+// 既定値で点かなければ、配った画面のランプが一度も点かないままになる。
+func TestConfigEndpoint_LampThresholds(t *testing.T) {
+	get := func(t *testing.T, cfg Config) map[string]any {
+		t.Helper()
+		cfg.MaintenancePath = t.TempDir() + "/m.json"
+		rec := httptest.NewRecorder()
+		newApp(cfg).buildMux().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("応答が JSON でない: %v", err)
+		}
+		return got
+	}
+	check := func(t *testing.T, got map[string]any, want map[string]float64) {
+		t.Helper()
+		for k, w := range want {
+			if v, ok := got[k].(float64); !ok || v != w {
+				t.Errorf("%s = %v, want %v", k, got[k], w)
+			}
+		}
+	}
+
+	t.Run("設定に無ければ既定値", func(t *testing.T) {
+		check(t, get(t, Config{EngineDisplacementL: 1.3}), map[string]float64{
+			"coolant_cold_max":    60,
+			"coolant_warm_min":    80,
+			"atf_lamp_yellow_min": 100,
+			"atf_lamp_orange_min": 105,
+			"atf_lamp_red_min":    110,
+		})
+	})
+	t.Run("設定に書けば上書き", func(t *testing.T) {
+		check(t, get(t, Config{
+			EngineDisplacementL: 1.3,
+			CoolantTemp:         CoolantTempConfig{ColdMax: 50, WarmMin: 75},
+			ATFLamp:             ATFLampConfig{YellowMin: 95, OrangeMin: 100, RedMin: 120},
+		}), map[string]float64{
+			"coolant_cold_max":    50,
+			"coolant_warm_min":    75,
+			"atf_lamp_yellow_min": 95,
+			"atf_lamp_orange_min": 100,
+			"atf_lamp_red_min":    120,
+		})
+	})
 }

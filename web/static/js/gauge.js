@@ -335,6 +335,85 @@ export function updateThrottle(pct) {
   thrAnimator.update(normalized);
 }
 
+// --- COLD / ATF ランプ (THROTTLE ラベルの左右) ---
+//
+// 車のメーターに出ていない 2 つの温度を、文字のランプで知らせる (2026-12-31)。
+//   COLD  水温。coldMax 未満で青、warmMin 未満で水色、それ以上で消える
+//   ATF   AT 油温。yellow / orange / red の各温度から黄・橙・赤、それ未満は消える
+//
+// 境目は /api/config から届く (setLampThresholds)。下の既定値は api.go と同じ。
+//   水温 60℃: 既存の「冷えている」の境目 (coolant_temp.cold_max)
+//   水温 80℃: アイドル回転と燃料の上乗せがふだんの値に落ち着く (暖機の終わり)。
+//             8〜12 月の走行ログで、夏も冬も同じ曲線だった
+//   AT 油温 100 / 105 / 110℃: 10/18 までの 355 本で、30 秒以上続いた走行が
+//             13 本 / 8 本 / 3 本。110℃ 以上は夏の高速 (8/28〜30) だけ
+// 消えているときは HOLD / LOCK と同じ暗い灰色にする。
+const LAMP_OFF = '#333';
+const LAMP_HYST_C = 2; // 境目でちらつかないよう、下がる側は 2℃ 余分に待つ
+const COLD_COLORS = [BLUE, CYAN, LAMP_OFF];
+const ATF_COLORS = [LAMP_OFF, YELLOW, ORANGE, RED];
+let lampTh = { coldMax: 60, warmMin: 80, atfYellow: 100, atfOrange: 105, atfRed: 110 };
+let coldLampEl = null;
+let atfLampEl = null;
+let coldLevel = null; // null = まだ決めていない (次の値で段をそのまま決める)
+let atfLevel = null;
+let coolantSeen = false;
+
+export function setLampThresholds(th) {
+  for (const k of Object.keys(lampTh)) {
+    if (th && th[k] > 0) lampTh[k] = th[k];
+  }
+  coldLevel = null;
+  atfLevel = null;
+}
+
+// 値 v が bounds (昇順) のいくつ目の区間にいるかを返す。0 = いちばん下。
+// prev に前回の段を渡すと、上がる側は境目ちょうどで、下がる側は hyst だけ
+// 余分に下がってから段を移す。prev が null なら値だけで決める。
+export function lampLevel(prev, v, bounds, hyst = LAMP_HYST_C) {
+  let lv = prev == null ? 0 : prev;
+  while (lv < bounds.length && v >= bounds[lv]) lv++;
+  if (prev == null) return lv;
+  while (lv > 0 && v < bounds[lv - 1] - hyst) lv--;
+  return lv;
+}
+
+function setLampColor(el, color) {
+  if (el._lampColor === color) return; // 毎回の書き込みを避ける (20Hz で呼ばれる)
+  el._lampColor = color;
+  el.setAttribute('fill', color);
+}
+
+// coolantC: 水温 (℃)、atfC: AT 油温 (℃)、atfValid: AT 油温が読めているか
+export function updateTempLamps(coolantC, atfC, atfValid, obdOn) {
+  if (!coldLampEl || !atfLampEl) return;
+  if (!obdOn) {
+    coldLevel = null;
+    atfLevel = null;
+    coolantSeen = false;
+    setLampColor(coldLampEl, LAMP_OFF);
+    setLampColor(atfLampEl, LAMP_OFF);
+    return;
+  }
+  // 水温は、最初の値が届くまで 0 と送られてくる。0 以外を一度見るまでは
+  // 「分からない」として消しておく (暖まった車をかけ直すたびに COLD が一瞬
+  // 点くのを避ける)。ちょうど 0℃ から始動した朝は、1℃ になるまで点かない。
+  if (coolantC !== 0 && Number.isFinite(coolantC)) coolantSeen = true;
+  if (coolantSeen) {
+    coldLevel = lampLevel(coldLevel, coolantC, [lampTh.coldMax, lampTh.warmMin]);
+    setLampColor(coldLampEl, COLD_COLORS[coldLevel]);
+  } else {
+    setLampColor(coldLampEl, LAMP_OFF);
+  }
+  if (atfValid && Number.isFinite(atfC)) {
+    atfLevel = lampLevel(atfLevel, atfC, [lampTh.atfYellow, lampTh.atfOrange, lampTh.atfRed]);
+    setLampColor(atfLampEl, ATF_COLORS[atfLevel]);
+  } else {
+    atfLevel = null;
+    setLampColor(atfLampEl, LAMP_OFF);
+  }
+}
+
 // --- スピードゲージ構築 ---
 export function buildSpeedGauge(svgId, cfg) {
   const svg = document.getElementById(svgId);
@@ -554,6 +633,15 @@ export function buildSpeedGauge(svgId, cfg) {
   thrLabel = svgEl(svg, 'text', { x: cx, y: unitY + 64, class: 'g-unit', fill: '#333', 'font-size': 24, 'text-anchor': 'middle' });
   thrLabel.textContent = 'THROTTLE';
   bloomText(thrLabel, 2.5, 0.4);
+
+  // COLD / ATF ランプ (THROTTLE の左右)。.g-unit は CSS で中央そろえなので、
+  // x には文字の中心を渡す。THROTTLE の半幅 52 + すき間 22 + 自分の半幅 (COLD 26 / ATF 20)。
+  coldLampEl = svgEl(svg, 'text', { x: cx - 100, y: unitY + 64, class: 'g-unit', fill: LAMP_OFF, 'font-size': 24, 'text-anchor': 'middle' });
+  coldLampEl.textContent = 'COLD';
+  bloomText(coldLampEl, 2.5, 0.4);
+  atfLampEl = svgEl(svg, 'text', { x: cx + 94, y: unitY + 64, class: 'g-unit', fill: LAMP_OFF, 'font-size': 24, 'text-anchor': 'middle' });
+  atfLampEl.textContent = 'ATF';
+  bloomText(atfLampEl, 2.5, 0.4);
 
   // === ArcAnimator ===
   // スロットル (内側)

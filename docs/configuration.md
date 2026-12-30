@@ -140,16 +140,41 @@ OTA からも更新できないため、UI の更新が車に届かない状態�
   "coolant_temp": {
     "cold_max": 60,
     "normal_max": 100,
-    "warning_max": 104
+    "warning_max": 104,
+    "warm_min": 80
   }
 }
 ```
 
 | フィールド | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `cold_max` | int | `60` | 暖機中（青表示）の上限温度 (°C) |
+| `cold_max` | int | `60` | 暖機中（青表示）の上限温度 (°C)。「COLD」ランプはこれ未満で青 |
 | `normal_max` | int | `100` | 正常（緑表示）の上限温度 (°C) |
 | `warning_max` | int | `104` | 警告（橙表示）の上限温度 (°C)。超過で赤表示 |
+| `warm_min` | int | `80` | 暖機が終わる温度 (°C)。「COLD」ランプは `cold_max` 以上これ未満で水色、これ以上で消灯 |
+
+---
+
+## AT 油温ランプ設定
+
+速度ゲージの「ATF」ランプが点く温度。設定に無ければデフォルトで点く（設定ファイルは OTA で配られないため）。
+境目の根拠は [meter-indicators.md](meter-indicators.md) の「COLD / ATF ランプ」。
+
+```json
+{
+  "atf_lamp": {
+    "yellow_min": 100,
+    "orange_min": 105,
+    "red_min": 110
+  }
+}
+```
+
+| フィールド | 型 | デフォルト | 説明 |
+|---|---|---|---|
+| `yellow_min` | int | `100` | これ以上で黄 (°C) |
+| `orange_min` | int | `105` | これ以上で橙 (°C) |
+| `red_min` | int | `110` | これ以上で赤 (°C) |
 
 ---
 

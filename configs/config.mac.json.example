@@ -19,7 +19,13 @@
   "coolant_temp": {
     "cold_max": 60,
     "normal_max": 100,
-    "warning_max": 104
+    "warning_max": 104,
+    "warm_min": 80
+  },
+  "atf_lamp": {
+    "yellow_min": 100,
+    "orange_min": 105,
+    "red_min": 110
   },
   "oil_change": {
     "interval_km": 3000,

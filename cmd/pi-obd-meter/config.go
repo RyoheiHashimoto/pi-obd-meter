@@ -11,6 +11,17 @@ type CoolantTempConfig struct {
 	ColdMax    int `json:"cold_max"`    // 冷間上限 (これ未満=青)
 	NormalMax  int `json:"normal_max"`  // 正常上限 (これ以下=緑)
 	WarningMax int `json:"warning_max"` // 警告上限 (これ以下=橙、超=赤)
+	// 暖機が終わる水温。「COLD」ランプは ColdMax 未満で青、ここ未満で水色、
+	// ここ以上で消える。DY デミオはアイドル回転と燃料の上乗せが 80℃ で
+	// ふだんの値に落ち着く (docs/meter-indicators.md)。
+	WarmMin int `json:"warm_min"`
+}
+
+// ATFLampConfig は「ATF」ランプ (AT 油温の高温) が点く温度。
+type ATFLampConfig struct {
+	YellowMin int `json:"yellow_min"` // これ以上で黄
+	OrangeMin int `json:"orange_min"` // これ以上で橙
+	RedMin    int `json:"red_min"`    // これ以上で赤
 }
 
 // OilChangeConfig はオイル交換のJSON設定
@@ -118,6 +129,7 @@ type Config struct {
 	TripWarnKm          float64           `json:"trip_warn_km"`
 	TripDangerKm        float64           `json:"trip_danger_km"`
 	CoolantTemp         CoolantTempConfig `json:"coolant_temp"`
+	ATFLamp             ATFLampConfig     `json:"atf_lamp"`
 	OilChange           OilChangeConfig   `json:"oil_change"`
 	WebSocket           WebSocketConfig   `json:"websocket"`
 }

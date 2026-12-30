@@ -2,7 +2,7 @@
 // Main — エントリポイント + WebSocket / HTTP ポーリング
 // ============================================================
 
-import { buildSpeedGauge, updateThrottle, updateGear, speedColor, rpmColor, setThrottleIdleBaseline, setThrottleMaxPct } from './gauge.js';
+import { buildSpeedGauge, updateThrottle, updateGear, updateTempLamps, setLampThresholds, speedColor, rpmColor, setThrottleIdleBaseline, setThrottleMaxPct } from './gauge.js';
 import { createIndicators, updateIndicators, setCoolantThresholds, setEcoGradientMax, setMapDirect, restoreMapTransition } from './indicators.js';
 import { createRefuelDialog, updateRefuelDialog } from './refuel.js';
 
@@ -84,6 +84,7 @@ function applyData(d) {
   updateThrottle(obdOn ? (d.throttle_pos || 0) : 0);
   const g = displayGear(obdOn, d);
   updateGear(g.gear, obdOn ? (d.at_range_str || '--') : '--', obdOn && (d.hold || false), obdOn && (d.tc_locked || false), obdOn ? d.tcc_lock_pct : null, g.shifting);
+  updateTempLamps(d.coolant_temp, d.atf_temp_c, d.atf_valid === true, obdOn);
   updateIndicators(dom, d, conf);
   updateRefuelDialog(d);
 }
@@ -311,6 +312,14 @@ async function initApp() {
   if (conf.coolant_cold_max) {
     setCoolantThresholds(conf.coolant_cold_max, conf.coolant_normal_max, conf.coolant_warning_max);
   }
+  // COLD / ATF ランプの境目。古いバイナリが返さない項目は gauge.js の既定値のまま。
+  setLampThresholds({
+    coldMax: conf.coolant_cold_max,
+    warmMin: conf.coolant_warm_min,
+    atfYellow: conf.atf_lamp_yellow_min,
+    atfOrange: conf.atf_lamp_orange_min,
+    atfRed: conf.atf_lamp_red_min,
+  });
   if (conf.eco_gradient_max_kmpl) {
     setEcoGradientMax(conf.eco_gradient_max_kmpl);
   }
