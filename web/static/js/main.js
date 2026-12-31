@@ -314,8 +314,7 @@ async function initApp() {
   }
   // COLD / ATF ランプの境目。古いバイナリが返さない項目は gauge.js の既定値のまま。
   setLampThresholds({
-    coldMax: conf.coolant_cold_max,
-    warmMin: conf.coolant_warm_min,
+    coldMax: conf.coolant_cold_lamp_max,
     atfYellow: conf.atf_lamp_yellow_min,
     atfOrange: conf.atf_lamp_orange_min,
     atfRed: conf.atf_lamp_red_min,

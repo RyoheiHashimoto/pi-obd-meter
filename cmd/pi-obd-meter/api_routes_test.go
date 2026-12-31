@@ -91,24 +91,35 @@ func TestConfigEndpoint_LampThresholds(t *testing.T) {
 
 	t.Run("設定に無ければ既定値", func(t *testing.T) {
 		check(t, get(t, Config{EngineDisplacementL: 1.3}), map[string]float64{
-			"coolant_cold_max":    60,
-			"coolant_warm_min":    80,
-			"atf_lamp_yellow_min": 100,
-			"atf_lamp_orange_min": 105,
-			"atf_lamp_red_min":    110,
+			"coolant_cold_max":      60,
+			"coolant_cold_lamp_max": 55,
+			"atf_lamp_yellow_min":   100,
+			"atf_lamp_orange_min":   105,
+			"atf_lamp_red_min":      110,
+		})
+	})
+	// 車の config.json には cold_max: 60 が書かれている。設定ファイルは OTA で
+	// 配られないので、ランプの境目を cold_max から取ると 55 に下げられない。
+	t.Run("cold_max が書かれていてもランプは既定値", func(t *testing.T) {
+		check(t, get(t, Config{
+			EngineDisplacementL: 1.3,
+			CoolantTemp:         CoolantTempConfig{ColdMax: 60, NormalMax: 100, WarningMax: 104},
+		}), map[string]float64{
+			"coolant_cold_max":      60,
+			"coolant_cold_lamp_max": 55,
 		})
 	})
 	t.Run("設定に書けば上書き", func(t *testing.T) {
 		check(t, get(t, Config{
 			EngineDisplacementL: 1.3,
-			CoolantTemp:         CoolantTempConfig{ColdMax: 50, WarmMin: 75},
+			CoolantTemp:         CoolantTempConfig{ColdMax: 50, ColdLampMax: 45},
 			ATFLamp:             ATFLampConfig{YellowMin: 95, OrangeMin: 100, RedMin: 120},
 		}), map[string]float64{
-			"coolant_cold_max":    50,
-			"coolant_warm_min":    75,
-			"atf_lamp_yellow_min": 95,
-			"atf_lamp_orange_min": 100,
-			"atf_lamp_red_min":    120,
+			"coolant_cold_max":      50,
+			"coolant_cold_lamp_max": 45,
+			"atf_lamp_yellow_min":   95,
+			"atf_lamp_orange_min":   100,
+			"atf_lamp_red_min":      120,
 		})
 	})
 }

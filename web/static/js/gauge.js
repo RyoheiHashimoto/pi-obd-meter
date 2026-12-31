@@ -338,21 +338,25 @@ export function updateThrottle(pct) {
 // --- COLD / ATF ランプ (THROTTLE ラベルの左右) ---
 //
 // 車のメーターに出ていない 2 つの温度を、文字のランプで知らせる (2026-12-31)。
-//   COLD  水温。coldMax 未満で青、warmMin 未満で水色、それ以上で消える
+//   COLD  水温。coldMax 未満で青、それ以上は消える
 //   ATF   AT 油温。yellow / orange / red の各温度から黄・橙・赤、それ未満は消える
 //
 // 境目は /api/config から届く (setLampThresholds)。下の既定値は api.go と同じ。
-//   水温 60℃: 既存の「冷えている」の境目 (coolant_temp.cold_max)
-//   水温 80℃: アイドル回転と燃料の上乗せがふだんの値に落ち着く (暖機の終わり)。
-//             8〜12 月の走行ログで、夏も冬も同じ曲線だった
+//   水温 55℃: 減速時の燃料カットが出始めるあたり。車が「冷えている扱い」を
+//             やめ始める、いちばん早い目印
 //   AT 油温 100 / 105 / 110℃: 10/18 までの 355 本で、30 秒以上続いた走行が
 //             13 本 / 8 本 / 3 本。110℃ 以上は夏の高速 (8/28〜30) だけ
 // 消えているときは HOLD / LOCK と同じ暗い灰色にする。
+//
+// COLD は入れた当日に作り直した。最初は 60℃ 未満で青、60〜80℃ で水色 (暖機が
+// 終わる 80℃ まで) だったが、始動の 6 割を占める温かい再始動 (始動時 60〜79℃) でも
+// 毎回 1 分ほど点き、「ずっと点いている」ように見えた。冷えた始動のときだけ
+// 点くよう、水色をやめて境目を下げた。
 const LAMP_OFF = '#333';
 const LAMP_HYST_C = 2; // 境目でちらつかないよう、下がる側は 2℃ 余分に待つ
-const COLD_COLORS = [BLUE, CYAN, LAMP_OFF];
+const COLD_COLORS = [BLUE, LAMP_OFF];
 const ATF_COLORS = [LAMP_OFF, YELLOW, ORANGE, RED];
-let lampTh = { coldMax: 60, warmMin: 80, atfYellow: 100, atfOrange: 105, atfRed: 110 };
+let lampTh = { coldMax: 55, atfYellow: 100, atfOrange: 105, atfRed: 110 };
 let coldLampEl = null;
 let atfLampEl = null;
 let coldLevel = null; // null = まだ決めていない (次の値で段をそのまま決める)
@@ -400,7 +404,7 @@ export function updateTempLamps(coolantC, atfC, atfValid, obdOn) {
   // 点くのを避ける)。ちょうど 0℃ から始動した朝は、1℃ になるまで点かない。
   if (coolantC !== 0 && Number.isFinite(coolantC)) coolantSeen = true;
   if (coolantSeen) {
-    coldLevel = lampLevel(coldLevel, coolantC, [lampTh.coldMax, lampTh.warmMin]);
+    coldLevel = lampLevel(coldLevel, coolantC, [lampTh.coldMax]);
     setLampColor(coldLampEl, COLD_COLORS[coldLevel]);
   } else {
     setLampColor(coldLampEl, LAMP_OFF);

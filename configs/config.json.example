@@ -20,7 +20,7 @@
     "cold_max": 60,
     "normal_max": 100,
     "warning_max": 104,
-    "warm_min": 80
+    "cold_lamp_max": 55
   },
   "atf_lamp": {
     "yellow_min": 100,

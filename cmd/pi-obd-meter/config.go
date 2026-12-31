@@ -11,10 +11,12 @@ type CoolantTempConfig struct {
 	ColdMax    int `json:"cold_max"`    // 冷間上限 (これ未満=青)
 	NormalMax  int `json:"normal_max"`  // 正常上限 (これ以下=緑)
 	WarningMax int `json:"warning_max"` // 警告上限 (これ以下=橙、超=赤)
-	// 暖機が終わる水温。「COLD」ランプは ColdMax 未満で青、ここ未満で水色、
-	// ここ以上で消える。DY デミオはアイドル回転と燃料の上乗せが 80℃ で
-	// ふだんの値に落ち着く (docs/meter-indicators.md)。
-	WarmMin int `json:"warm_min"`
+	// 「COLD」ランプが点く水温の上限 (これ未満で青、以上で消える)。
+	// ColdMax とは別に持つ。車の config.json は OTA で配られず、ColdMax が
+	// 60 と書かれたままの車でも、こちらの既定値 (55) が効くようにするため。
+	// DY デミオは減速時の燃料カットが 55℃ あたりから出始める
+	// (docs/meter-indicators.md)。
+	ColdLampMax int `json:"cold_lamp_max"`
 }
 
 // ATFLampConfig は「ATF」ランプ (AT 油温の高温) が点く温度。

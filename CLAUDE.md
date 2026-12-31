@@ -250,7 +250,7 @@ cog --ozone-platform=wayland --kiosk http://localhost:9090/meter.html
 - 内側にスロットルアーク (CAN LOAD 生値対応: idle=1, max=197, dimZone=5)
 - 外側にRPMアーク (レッドゾーン背景付き)
 - ゲージ左上にレンジ(P/R/N/D/S/L)、右上にギア番号、その下にHOLD/LOCKラベル
-- THROTTLE ラベルの左右に COLD / ATF ランプ（水温 60℃ 未満 青・80℃ 未満 水色、AT 油温 100/105/110℃ で黄・橙・赤。境目は config の `coolant_temp` と `atf_lamp`、根拠は `docs/meter-indicators.md`）
+- THROTTLE ラベルの左右に COLD / ATF ランプ（水温 55℃ 未満で青、AT 油温 100/105/110℃ で黄・橙・赤。境目は config の `coolant_temp.cold_lamp_max` と `atf_lamp`、根拠は `docs/meter-indicators.md`）
 - 右パネル: バキューム計 + 4行インジケーター
   - バキューム計: MAP kPa → Bar 変換 (-1.0〜0 Bar、目盛りは線も数字もなし)。バキュームのアークは内側のリング。針の付け根の上に瞬間燃費（0.6 秒の合計窓、0.6 秒ごとに書き換え、停車中は L/h、エンブレ判定中も km/L で燃料カット中は 99.99）、外側のリングに「燃料の食い方」を 30 個の区切りの点灯数で出す（30 − km/L / L/h ÷ 0.05、最低 1 個、0.6 秒の合計、減るときは 1 秒に 15 個まで）。詳細は `docs/meter-indicators.md`
   - 4行インジケーター: ECO / TEMP / TRIP / OIL (縦配置、bloom 付きアイコン + ガラスパネル枠)
