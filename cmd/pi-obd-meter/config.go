@@ -17,9 +17,14 @@ type CoolantTempConfig struct {
 	// DY デミオは減速時の燃料カットが 55℃ あたりから出始める
 	// (docs/meter-indicators.md)。
 	ColdLampMax int `json:"cold_lamp_max"`
+	// 水温の表示を黄・赤にする温度 (これ以上)。NormalMax / WarningMax とは別に
+	// 持つ理由は ColdLampMax と同じ。実測の最高は 101℃ (2026-10-12 の登り)。
+	HotYellowMin int `json:"hot_yellow_min"`
+	HotRedMin    int `json:"hot_red_min"`
 }
 
-// ATFLampConfig は「ATF」ランプ (AT 油温の高温) が点く温度。
+// ATFLampConfig は AT 油温の表示を黄・橙・赤にする温度。
+// 既定値は internal/can の ATFLevel (100 / 110 / 120) と同じ。
 type ATFLampConfig struct {
 	YellowMin int `json:"yellow_min"` // これ以上で黄
 	OrangeMin int `json:"orange_min"` // これ以上で橙
@@ -206,6 +211,7 @@ type RealtimeData struct {
 	Notification   string  `json:"notification,omitempty"`
 	OBDConnected   bool    `json:"obd_connected"`
 	WiFiConnected  bool    `json:"wifi_connected"`
+	NetState       string  `json:"net_state"` // Wi-Fi アイコン: on / searching / off (wifiMonitor.State)
 	PendingCount   int     `json:"pending_count"`
 	SendSending    bool    `json:"send_sending"`
 }

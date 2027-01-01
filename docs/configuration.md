@@ -141,7 +141,9 @@ OTA からも更新できないため、UI の更新が車に届かない状態�
     "cold_max": 60,
     "normal_max": 100,
     "warning_max": 104,
-    "cold_lamp_max": 55
+    "cold_lamp_max": 55,
+    "hot_yellow_min": 100,
+    "hot_red_min": 105
   }
 }
 ```
@@ -151,21 +153,23 @@ OTA からも更新できないため、UI の更新が車に届かない状態�
 | `cold_max` | int | `60` | 暖機中（青表示）の上限温度 (°C)。今の画面では使っていない（TEMP の行が無いため） |
 | `normal_max` | int | `100` | 正常（緑表示）の上限温度 (°C) |
 | `warning_max` | int | `104` | 警告（橙表示）の上限温度 (°C)。超過で赤表示 |
-| `cold_lamp_max` | int | `55` | 「COLD」ランプが点く上限 (°C)。これ未満で青、以上で消灯。`cold_max` とは別に持つ（車の設定ファイルは OTA で配られないので、`cold_max` が書かれたままの車でもこの既定値が効くように） |
+| `cold_lamp_max` | int | `55` | 水温の表示を青にする上限 (°C)。これ未満で青。`cold_max` とは別に持つ（車の設定ファイルは OTA で配られないので、`cold_max` が書かれたままの車でもこの既定値が効くように） |
+| `hot_yellow_min` | int | `100` | 水温の表示を黄にする温度 (°C)。これ以上で黄 |
+| `hot_red_min` | int | `105` | 水温の表示を赤にする温度 (°C)。これ以上で赤 |
 
 ---
 
 ## AT 油温ランプ設定
 
-速度ゲージの「ATF」ランプが点く温度。設定に無ければデフォルトで点く（設定ファイルは OTA で配られないため）。
-境目の根拠は [meter-indicators.md](meter-indicators.md) の「COLD / ATF ランプ」。
+速度ゲージの下の AT 油温の表示を、黄・橙・赤にする温度。設定に無ければデフォルトになる（設定ファイルは OTA で配られないため）。
+境目の根拠は [meter-indicators.md](meter-indicators.md) の「水温・AT 油温」。
 
 ```json
 {
   "atf_lamp": {
     "yellow_min": 100,
-    "orange_min": 105,
-    "red_min": 110
+    "orange_min": 110,
+    "red_min": 120
   }
 }
 ```
@@ -173,8 +177,8 @@ OTA からも更新できないため、UI の更新が車に届かない状態�
 | フィールド | 型 | デフォルト | 説明 |
 |---|---|---|---|
 | `yellow_min` | int | `100` | これ以上で黄 (°C) |
-| `orange_min` | int | `105` | これ以上で橙 (°C) |
-| `red_min` | int | `110` | これ以上で赤 (°C) |
+| `orange_min` | int | `110` | これ以上で橙 (°C) |
+| `red_min` | int | `120` | これ以上で赤 (°C) |
 
 ---
 

@@ -61,10 +61,10 @@ func TestBuildMux_CoreRoutes(t *testing.T) {
 	}
 }
 
-// 「COLD」「ATF」ランプの境目が /api/config に出ること。
+// 水温・AT 油温の表示の色の境目が /api/config に出ること。
 //
 // 設定ファイルは OTA で配られない。車の config.json に項目が無くても
-// 既定値で点かなければ、配った画面のランプが一度も点かないままになる。
+// 既定値が出なければ、配った画面の色が一度も変わらないままになる。
 func TestConfigEndpoint_LampThresholds(t *testing.T) {
 	get := func(t *testing.T, cfg Config) map[string]any {
 		t.Helper()
@@ -91,11 +91,13 @@ func TestConfigEndpoint_LampThresholds(t *testing.T) {
 
 	t.Run("設定に無ければ既定値", func(t *testing.T) {
 		check(t, get(t, Config{EngineDisplacementL: 1.3}), map[string]float64{
-			"coolant_cold_max":      60,
-			"coolant_cold_lamp_max": 55,
-			"atf_lamp_yellow_min":   100,
-			"atf_lamp_orange_min":   105,
-			"atf_lamp_red_min":      110,
+			"coolant_cold_max":       60,
+			"coolant_cold_lamp_max":  55,
+			"coolant_hot_yellow_min": 100,
+			"coolant_hot_red_min":    105,
+			"atf_lamp_yellow_min":    100,
+			"atf_lamp_orange_min":    110,
+			"atf_lamp_red_min":       120,
 		})
 	})
 	// 車の config.json には cold_max: 60 が書かれている。設定ファイルは OTA で
@@ -112,14 +114,16 @@ func TestConfigEndpoint_LampThresholds(t *testing.T) {
 	t.Run("設定に書けば上書き", func(t *testing.T) {
 		check(t, get(t, Config{
 			EngineDisplacementL: 1.3,
-			CoolantTemp:         CoolantTempConfig{ColdMax: 50, ColdLampMax: 45},
+			CoolantTemp:         CoolantTempConfig{ColdMax: 50, ColdLampMax: 45, HotYellowMin: 98, HotRedMin: 103},
 			ATFLamp:             ATFLampConfig{YellowMin: 95, OrangeMin: 100, RedMin: 120},
 		}), map[string]float64{
-			"coolant_cold_max":      50,
-			"coolant_cold_lamp_max": 45,
-			"atf_lamp_yellow_min":   95,
-			"atf_lamp_orange_min":   100,
-			"atf_lamp_red_min":      120,
+			"coolant_cold_max":       50,
+			"coolant_cold_lamp_max":  45,
+			"coolant_hot_yellow_min": 98,
+			"coolant_hot_red_min":    103,
+			"atf_lamp_yellow_min":    95,
+			"atf_lamp_orange_min":    100,
+			"atf_lamp_red_min":       120,
 		})
 	})
 }

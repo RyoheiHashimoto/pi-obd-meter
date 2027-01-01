@@ -20,12 +20,14 @@
     "cold_max": 60,
     "normal_max": 100,
     "warning_max": 104,
-    "cold_lamp_max": 55
+    "cold_lamp_max": 55,
+    "hot_yellow_min": 100,
+    "hot_red_min": 105
   },
   "atf_lamp": {
     "yellow_min": 100,
-    "orange_min": 105,
-    "red_min": 110
+    "orange_min": 110,
+    "red_min": 120
   },
   "oil_change": {
     "interval_km": 4000,

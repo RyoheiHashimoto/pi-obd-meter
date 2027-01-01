@@ -607,7 +607,52 @@ export function createIndicators(panelEl) {
   oilLabelEl = svgEl(svg, 'text', { x: IND_X_UNIT, y: oilY + 4, class: 'g-unit', fill: '#fff', 'font-size': 24, 'text-anchor': 'end' });
   oilLabelEl.textContent = 'km';
 
+  netIconEl = createNetIcon(svg);
+
   return {};
+}
+
+// --- Wi-Fi アイコン (画面の右上の角) ---
+//
+// ネットに出られるかを 3 つの状態で出す (2027-01-01)。値は API の net_state。
+//   on        点灯 (緑)。更新の確認も記録の送信もできる
+//   searching 点滅。起動から、または切れてから 3 分以内で、まだ探している
+//   off       消灯 (暗い灰色)。待っても来ない (ルーターが寝ている、など)
+// 2026-12-30、ルーターが寝ていて更新が届かず、記録も取り出せないことが 3 回あった。
+// 画面からは分からなかったので、ここに出す。
+//
+// 車の状態ではないので、OBD 未接続 (ACC) のあいだも消さない。起動アニメの間だけ隠す。
+// 置き場所はバキューム計の円の外側。#rg の viewBox は x=-30〜240 なので、右端から
+// 6 空けた 40 角は x=194〜234。
+const NET_ON = '#69f0ae';
+const NET_OFF = '#333';
+const NET_ICON_SIZE = 40;
+let netIconEl = null;
+let netShown = null;
+
+function createNetIcon(svg) {
+  const g = svgEl(svg, 'g', {
+    class: 'net-icon', stroke: NET_OFF, fill: NET_OFF,
+    transform: `translate(${240 - 6 - NET_ICON_SIZE}, 6) scale(${NET_ICON_SIZE / 24})`,
+  });
+  // 下敷き (にじみ) と本体の 2 枚重ね。色は g の stroke / fill を受け継ぐ
+  for (const [opacity, extra] of [[0.35, 2.2], [1, 0]]) {
+    const layer = svgEl(g, 'g', { opacity });
+    for (const d of ['M2.5 9.2a13.5 13.5 0 0 1 19 0', 'M5.8 12.7a8.8 8.8 0 0 1 12.4 0', 'M9.1 16.1a4.1 4.1 0 0 1 5.8 0']) {
+      svgEl(layer, 'path', { d, fill: 'none', 'stroke-width': 2.1 + extra, 'stroke-linecap': 'round' });
+    }
+    svgEl(layer, 'circle', { cx: 12, cy: 19.4, r: 1.6 + extra / 3, stroke: 'none' });
+  }
+  return g;
+}
+
+function updateNetIcon(state) {
+  if (!netIconEl || state === netShown) return;
+  netShown = state;
+  const color = state === 'off' ? NET_OFF : NET_ON;
+  netIconEl.setAttribute('stroke', color);
+  netIconEl.setAttribute('fill', color);
+  netIconEl.classList.toggle('net-blink', state === 'searching');
 }
 
 // MAP 直接アニメーション（起動アニメ用）
@@ -645,6 +690,9 @@ const ATF_COLORS = {
 
 // updateIndicators: APIデータで更新
 export function updateIndicators(dom, d, conf) {
+  // Wi-Fi アイコン。net_state を返さない古いバイナリなら wifi_connected で代える
+  updateNetIcon(d.net_state || (d.wifi_connected ? 'on' : 'off'));
+
   // バキューム (kPa → bar)
   const mapKpa = d.intake_map || 0;
   // OBD 未接続時 (ACC OFF) は大気圧 = 101.3 kPa (= 0 bar) に針を強制

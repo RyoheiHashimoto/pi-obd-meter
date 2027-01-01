@@ -36,6 +36,8 @@ type configResponse struct {
 	CoolantNormalMax   int     `json:"coolant_normal_max"`
 	CoolantWarningMax  int     `json:"coolant_warning_max"`
 	CoolantColdLampMax int     `json:"coolant_cold_lamp_max"`
+	CoolantHotYellow   int     `json:"coolant_hot_yellow_min"`
+	CoolantHotRed      int     `json:"coolant_hot_red_min"`
 	ATFLampYellowMin   int     `json:"atf_lamp_yellow_min"`
 	ATFLampOrangeMin   int     `json:"atf_lamp_orange_min"`
 	ATFLampRedMin      int     `json:"atf_lamp_red_min"`
@@ -183,21 +185,29 @@ func (app *App) buildMux() *http.ServeMux {
 		if coolantWarningMax <= 0 {
 			coolantWarningMax = 104
 		}
-		// 「COLD」「ATF」ランプの境目。設定ファイルは OTA で配られないので、
-		// 書かれていない車でも既定値で点くようにする。
+		// 水温・AT 油温の表示の色の境目。設定ファイルは OTA で配られないので、
+		// 書かれていない車でも既定値で色が付くようにする。
 		coolantColdLampMax := app.cfg.CoolantTemp.ColdLampMax
 		if coolantColdLampMax <= 0 {
 			coolantColdLampMax = 55
+		}
+		coolantHotYellow := app.cfg.CoolantTemp.HotYellowMin
+		if coolantHotYellow <= 0 {
+			coolantHotYellow = 100
+		}
+		coolantHotRed := app.cfg.CoolantTemp.HotRedMin
+		if coolantHotRed <= 0 {
+			coolantHotRed = 105
 		}
 		atfLamp := app.cfg.ATFLamp
 		if atfLamp.YellowMin <= 0 {
 			atfLamp.YellowMin = 100
 		}
 		if atfLamp.OrangeMin <= 0 {
-			atfLamp.OrangeMin = 105
+			atfLamp.OrangeMin = 110
 		}
 		if atfLamp.RedMin <= 0 {
-			atfLamp.RedMin = 110
+			atfLamp.RedMin = 120
 		}
 		writeJSON(w, configResponse{
 			MaxSpeedKmh:        app.cfg.MaxSpeedKmh,
@@ -215,6 +225,8 @@ func (app *App) buildMux() *http.ServeMux {
 			CoolantNormalMax:   coolantNormalMax,
 			CoolantWarningMax:  coolantWarningMax,
 			CoolantColdLampMax: coolantColdLampMax,
+			CoolantHotYellow:   coolantHotYellow,
+			CoolantHotRed:      coolantHotRed,
 			ATFLampYellowMin:   atfLamp.YellowMin,
 			ATFLampOrangeMin:   atfLamp.OrangeMin,
 			ATFLampRedMin:      atfLamp.RedMin,

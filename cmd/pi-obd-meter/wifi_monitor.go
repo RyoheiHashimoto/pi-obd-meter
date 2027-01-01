@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net"
+	"net/url"
 	"sync/atomic"
 	"time"
 )
@@ -13,6 +15,24 @@ const (
 	wifiCheckInterval = 2 * time.Second
 	// wifiCheckSlow を超えたら journal に残す。ふだんは 1ms もかからない。
 	wifiCheckSlow = 500 * time.Millisecond
+
+	// netProbeTimeout は「ネットに出られるか」の確認 1 回の上限。名前解決も含む。
+	netProbeTimeout = 3 * time.Second
+	// netProbeEvery は、つながっている間の確認の間隔。切れている間は
+	// wifiCheckInterval ごとに確かめ、つながった瞬間を早く拾う。
+	netProbeEvery = 30 * time.Second
+	// netSearchWindow は、つながっていないときに「探している」と見なす長さ。
+	// 起動から、または最後につながっていた時刻から数える。ふだんは起動から
+	// 2 分以内につながるので、3 分たっても来なければ待っても来ない
+	// (ルーターが寝ている、など) と見て消灯にする。
+	netSearchWindow = 3 * time.Minute
+)
+
+// 画面の Wi-Fi アイコンの状態 (RealtimeData.NetState)。
+const (
+	netStateOn        = "on"        // ネットに出られる → 点灯
+	netStateSearching = "searching" // まだ探している → 点滅
+	netStateOff       = "off"       // 待っても来ない → 消灯
 )
 
 // wifiMonitor はネットワークが使えるかを、表示の流れとは別の goroutine で調べておく。
@@ -33,10 +53,54 @@ const (
 type wifiMonitor struct {
 	up    atomic.Bool
 	check func() bool
+
+	// ネットに実際に出られるか。Up (インターフェースに IP がある) だけでは、
+	// ルーターにはつながっているのに外へ出られない場合も真になる。更新の確認も
+	// 記録の送信も、外へ出られて初めてできる。
+	// probe が nil なら確かめる先が無いので、Up をそのまま使う。
+	probe      func() bool
+	online     atomic.Bool
+	lastProbe  time.Time    // run の goroutine だけが触る
+	lastOnline atomic.Int64 // 最後につながっていた時刻 (UnixNano)。0 = まだ一度も
+	startedAt  time.Time
+	now        func() time.Time
 }
 
 func newWiFiMonitor(check func() bool) *wifiMonitor {
-	return &wifiMonitor{check: check}
+	return &wifiMonitor{check: check, startedAt: time.Now(), now: time.Now}
+}
+
+// withProbe は「ネットに出られるか」の確かめ方を差し込む。
+func (m *wifiMonitor) withProbe(probe func() bool) *wifiMonitor {
+	m.probe = probe
+	return m
+}
+
+// tcpProbe は rawURL のホストへ TCP でつなげるかを確かめる関数を返す。
+// つないですぐ閉じるだけで、何も送らない。名前解決・経路・相手の応答が
+// そろって初めて成功するので、「記録を送れる状態か」の目安になる。
+// rawURL が空や不正なら nil を返す (確かめる先が無い)。
+func tcpProbe(rawURL string) func() bool {
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Hostname() == "" {
+		return nil
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+		if u.Scheme == "http" {
+			port = "80"
+		}
+	}
+	addr := net.JoinHostPort(u.Hostname(), port)
+	return func() bool {
+		conn, err := net.DialTimeout("tcp", addr, netProbeTimeout)
+		if err != nil {
+			return false
+		}
+		_ = conn.Close()
+		return true
+	}
 }
 
 // Up は最後に調べた結果を返す。待たされない。
@@ -49,12 +113,61 @@ func (m *wifiMonitor) Up() bool {
 	return m.up.Load()
 }
 
+// Online はネットに出られるか (最後に確かめた結果) を返す。待たされない。
+func (m *wifiMonitor) Online() bool {
+	if m == nil {
+		return false
+	}
+	return m.online.Load()
+}
+
+// State は画面の Wi-Fi アイコンの状態を返す。
+func (m *wifiMonitor) State() string {
+	if m == nil {
+		return netStateOff
+	}
+	if m.Online() {
+		return netStateOn
+	}
+	since := m.startedAt
+	if t := m.lastOnline.Load(); t != 0 {
+		since = time.Unix(0, t)
+	}
+	if m.now().Sub(since) < netSearchWindow {
+		return netStateSearching
+	}
+	return netStateOff
+}
+
 func (m *wifiMonitor) refresh() {
 	start := time.Now()
-	m.up.Store(m.check())
+	up := m.check()
+	m.up.Store(up)
 	if d := time.Since(start); d > wifiCheckSlow {
 		slog.Warn("ネットワーク状態の確認に時間がかかった", "ms", d.Milliseconds())
 	}
+	m.refreshOnline(up)
+}
+
+// refreshOnline は「ネットに出られるか」を更新する。
+func (m *wifiMonitor) refreshOnline(up bool) {
+	now := m.now()
+	online := up
+	switch {
+	case !up:
+		// インターフェースに IP が無ければ、確かめるまでもない
+	case m.probe == nil:
+		// 確かめる先が無い。IP があればつながっている扱いにする
+	case m.online.Load() && now.Sub(m.lastProbe) < netProbeEvery:
+		return // つながっている間は netProbeEvery に 1 回だけ確かめる
+	default:
+		m.lastProbe = now
+		online = m.probe()
+	}
+	if online {
+		m.lastOnline.Store(m.now().UnixNano())
+	}
+	m.online.Store(online)
 }
 
 // run は ctx が終わるまで interval ごとに調べ直す。最初の 1 回はすぐ調べる。

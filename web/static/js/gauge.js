@@ -335,46 +335,45 @@ export function updateThrottle(pct) {
   thrAnimator.update(normalized);
 }
 
-// --- COLD / ATF ランプ (THROTTLE ラベルの左右) ---
+// --- 水温・AT 油温 (速度ゲージの下、km/h の下の段) ---
 //
-// 車のメーターに出ていない 2 つの温度を、文字のランプで知らせる (2026-12-31)。
-//   COLD  水温。coldMax 未満で青、それ以上は消える
-//   ATF   AT 油温。yellow / orange / red の各温度から黄・橙・赤、それ未満は消える
+// 車のメーターに出ていない 2 つの温度を、アイコンと数字で出す (2027-01-01)。
+// ふだんは緑で、外れたときだけ色が変わる。水温は今の画面でここにしか出ていない。
+//   水温     coldMax 未満 青 / hotYellow 未満 緑 / hotRed 未満 黄 / それ以上 赤
+//   AT 油温  atfYellow 未満 緑 / atfOrange 未満 黄 / atfRed 未満 橙 / それ以上 赤
 //
-// 境目は /api/config から届く (setLampThresholds)。下の既定値は api.go と同じ。
-//   水温 55℃: 減速時の燃料カットが出始めるあたり。車が「冷えている扱い」を
-//             やめ始める、いちばん早い目印
-//   AT 油温 100 / 105 / 110℃: 10/18 までの 355 本で、30 秒以上続いた走行が
-//             13 本 / 8 本 / 3 本。110℃ 以上は夏の高速 (8/28〜30) だけ
-// 消えているときは HOLD / LOCK と同じ暗い灰色にする。
+// 境目は /api/config から届く (setTempThresholds)。下の既定値は api.go と同じ。
+//   水温 55℃: 減速時の燃料カットが出始めるあたり。冷えた始動のときだけ青くする
+//            (60〜80℃ を水色にした版は、温かい再始動でも毎回色が付いて不評だった)
+//   水温 100 / 105℃: 8〜10 月の 134 時間で 100℃ 以上は 0.16%、最高は 101℃
+//   AT 油温 100 / 110 / 120℃: 30 秒以上続いた走行が 13 本 / 3 本 / 0 本 (355 本中)
 //
-// COLD は入れた当日に作り直した。最初は 60℃ 未満で青、60〜80℃ で水色 (暖機が
-// 終わる 80℃ まで) だったが、始動の 6 割を占める温かい再始動 (始動時 60〜79℃) でも
-// 毎回 1 分ほど点き、「ずっと点いている」ように見えた。冷えた始動のときだけ
-// 点くよう、水色をやめて境目を下げた。
-const LAMP_OFF = '#333';
-const LAMP_HYST_C = 2; // 境目でちらつかないよう、下がる側は 2℃ 余分に待つ
-const COLD_COLORS = [BLUE, LAMP_OFF];
-const ATF_COLORS = [LAMP_OFF, YELLOW, ORANGE, RED];
-let lampTh = { coldMax: 55, atfYellow: 100, atfOrange: 105, atfRed: 110 };
-let coldLampEl = null;
-let atfLampEl = null;
-let coldLevel = null; // null = まだ決めていない (次の値で段をそのまま決める)
+// 2026-12-31 は THROTTLE の文字の左右に「COLD」「ATF」の文字ランプを置いていた。
+// 点くまで何も分からないので数字にし、場所を空けるために THROTTLE の文字は外した
+// (内側のアークの色と同じに変わるだけで、アークに無い情報を出していなかった)。
+const TEMP_UNKNOWN = '#333';    // 値がまだ無いとき。HOLD / LOCK の消灯と同じ暗い灰色
+const TEMP_HYST_C = 2;          // 境目でちらつかないよう、下がる側は 2℃ 余分に待つ
+const COOLANT_COLORS = [BLUE, GREEN, YELLOW, RED];
+const ATF_COLORS = [GREEN, YELLOW, ORANGE, RED];
+let tempTh = { coldMax: 55, hotYellow: 100, hotRed: 105, atfYellow: 100, atfOrange: 110, atfRed: 120 };
+let coolantView = null;
+let atfView = null;
+let coolantLevel = null; // null = まだ決めていない (次の値で段をそのまま決める)
 let atfLevel = null;
 let coolantSeen = false;
 
-export function setLampThresholds(th) {
-  for (const k of Object.keys(lampTh)) {
-    if (th && th[k] > 0) lampTh[k] = th[k];
+export function setTempThresholds(th) {
+  for (const k of Object.keys(tempTh)) {
+    if (th && th[k] > 0) tempTh[k] = th[k];
   }
-  coldLevel = null;
+  coolantLevel = null;
   atfLevel = null;
 }
 
 // 値 v が bounds (昇順) のいくつ目の区間にいるかを返す。0 = いちばん下。
 // prev に前回の段を渡すと、上がる側は境目ちょうどで、下がる側は hyst だけ
 // 余分に下がってから段を移す。prev が null なら値だけで決める。
-export function lampLevel(prev, v, bounds, hyst = LAMP_HYST_C) {
+export function tempLevel(prev, v, bounds, hyst = TEMP_HYST_C) {
   let lv = prev == null ? 0 : prev;
   while (lv < bounds.length && v >= bounds[lv]) lv++;
   if (prev == null) return lv;
@@ -382,43 +381,124 @@ export function lampLevel(prev, v, bounds, hyst = LAMP_HYST_C) {
   return lv;
 }
 
-function setLampColor(el, color) {
-  if (el._lampColor === color) return; // 毎回の書き込みを避ける (20Hz で呼ばれる)
-  el._lampColor = color;
-  el.setAttribute('fill', color);
+// アイコンの絵 (24x24 の枠に線で描く)。extra は光のにじみ用に線を太らせる量。
+//   水温: 温度計と波。AT 油温: 歯車の中に温度計
+const TEMP_ICONS = {
+  coolant: {
+    box: [1.2, 22.5, 0.1, 23.9], // 絵の中身が占める範囲 (上, 下, 左, 右)
+    draw(g, extra) {
+      const line = (d, w) => svgEl(g, 'path', { d, fill: 'none', 'stroke-width': w + extra, 'stroke-linecap': 'round' });
+      line('M10 2.5V14', 2.6);
+      line('M12.6 4.2h4M12.6 7.6h4M12.6 11h4', 1.9);
+      line('M1 17.2q1.6-1.6 3.2 0t2.4.4M13.4 17.6q1.4.8 2.8-.4t3.2 0t3.2 0', 1.8);
+      line('M1 21.6q2.75-2.2 5.5 0t5.5 0t5.5 0t5.5 0', 1.8);
+      svgEl(g, 'circle', { cx: 10, cy: 16.2, r: 2.7 + extra / 2, stroke: 'none' });
+    },
+  },
+  atf: {
+    box: [1, 23, 1, 23],
+    draw(g, extra) {
+      svgEl(g, 'circle', { cx: 12, cy: 12, r: 7.6, fill: 'none', 'stroke-width': 2 + extra });
+      for (let i = 0; i < 8; i++) {
+        const c = Math.cos(i * Math.PI / 4), s = Math.sin(i * Math.PI / 4);
+        svgEl(g, 'line', { x1: 12 + 8.2 * c, y1: 12 + 8.2 * s, x2: 12 + 11 * c, y2: 12 + 11 * s, 'stroke-width': 3.4 + extra });
+      }
+      svgEl(g, 'path', { d: 'M12 7.2V12.6', fill: 'none', 'stroke-width': 2 + extra, 'stroke-linecap': 'round' });
+      svgEl(g, 'circle', { cx: 12, cy: 14.6, r: 2.1 + extra / 2, stroke: 'none' });
+    },
+  },
+};
+
+const TEMP_FONT = 30;       // 数字の大きさ
+const TEMP_DIGIT_H = 21.5;  // その大きさでの数字の高さ。アイコンをこの高さにそろえる
+const TEMP_CHAR_W = 16.25;  // その大きさでの 1 文字の幅 (等幅)
+const TEMP_GAP = 7;         // アイコンと数字のすき間
+const TEMP_SEP = 22;        // 水温と AT 油温の間
+let tempCx = 0;             // 2 つ合わせた並びの左右の中心
+let tempY = 0;              // 上下の中心
+
+// アイコン 1 つと数字 1 つを作る。位置は layoutTemps が決める。
+function createTempView(svg, kind) {
+  const { box, draw } = TEMP_ICONS[kind];
+  const scale = TEMP_DIGIT_H / (box[1] - box[0]);
+  // 線の色は g の stroke / fill を子が受け継ぐ。下敷き (にじみ) と本体の 2 枚重ね。
+  // acc-dim で、起動中と OBD 未接続のあいだは文字と一緒に消える。
+  const icon = svgEl(svg, 'g', { class: 'acc-dim', stroke: TEMP_UNKNOWN, fill: TEMP_UNKNOWN });
+  draw(svgEl(icon, 'g', { opacity: 0.35 }), 1.6);
+  draw(svgEl(icon, 'g', {}), 0);
+  // .g-unit は CSS で中央そろえ。数字は左そろえで置きたいので style で上書きする。
+  const text = svgEl(svg, 'text', { x: 0, y: tempY + TEMP_DIGIT_H / 2, class: 'g-unit', fill: TEMP_UNKNOWN, 'font-size': TEMP_FONT });
+  text.style.textAnchor = 'start';
+  text.textContent = '--°';
+  bloomText(text, 2.5, 0.4);
+  if (text._bloom) text._bloom.style.textAnchor = 'start';
+  return { icon, text, box, scale, iconW: (box[3] - box[2]) * scale, x: null, color: TEMP_UNKNOWN, label: '--°' };
+}
+
+// 2 つを、合わせた幅の真ん中が tempCx に来るように並べる。数字の桁が変わった
+// ときに呼ぶ (水温が 3 桁になると、固定の位置では AT 油温のアイコンに届いてしまう)。
+function layoutTemps() {
+  const views = [coolantView, atfView];
+  const widths = views.map((v) => v.iconW + TEMP_GAP + v.label.length * TEMP_CHAR_W);
+  let x = tempCx - (widths[0] + TEMP_SEP + widths[1]) / 2;
+  views.forEach((v, i) => {
+    if (v.x !== x) {
+      v.x = x;
+      v.icon.setAttribute('transform', `translate(${x - v.box[2] * v.scale},${tempY - TEMP_DIGIT_H / 2 - v.box[0] * v.scale}) scale(${v.scale})`);
+      const tx = x + v.iconW + TEMP_GAP;
+      v.text.setAttribute('x', tx);
+      if (v.text._bloom) v.text._bloom.setAttribute('x', tx); // bloomText が写すのは色だけ
+    }
+    x += widths[i] + TEMP_SEP;
+  });
+}
+
+// 毎回の書き込みを避ける (20Hz で呼ばれる)。変わったときだけ DOM に触る。
+function setTempView(view, label, color) {
+  if (view.label !== label) {
+    const relayout = view.label.length !== label.length;
+    view.label = label;
+    view.text.textContent = label;
+    if (relayout) layoutTemps();
+  }
+  if (view.color !== color) {
+    view.color = color;
+    view.text.setAttribute('fill', color);
+    view.icon.setAttribute('stroke', color);
+    view.icon.setAttribute('fill', color);
+  }
 }
 
 // coolantC: 水温 (℃)、atfC: AT 油温 (℃)、atfValid: AT 油温が読めているか
-export function updateTempLamps(coolantC, atfC, atfValid, obdOn) {
-  if (!coldLampEl || !atfLampEl) return;
+export function updateTemps(coolantC, atfC, atfValid, obdOn) {
+  if (!coolantView || !atfView) return;
   if (!obdOn) {
-    coldLevel = null;
+    coolantLevel = null;
     atfLevel = null;
     coolantSeen = false;
-    setLampColor(coldLampEl, LAMP_OFF);
-    setLampColor(atfLampEl, LAMP_OFF);
+    setTempView(coolantView, '--°', TEMP_UNKNOWN);
+    setTempView(atfView, '--°', TEMP_UNKNOWN);
     return;
   }
   // 水温は、最初の値が届くまで 0 と送られてくる。0 以外を一度見るまでは
-  // 「分からない」として消しておく (暖まった車をかけ直すたびに COLD が一瞬
-  // 点くのを避ける)。ちょうど 0℃ から始動した朝は、1℃ になるまで点かない。
+  // 「分からない」として出さない (暖まった車をかけ直すたびに 0° が青く出るのを
+  // 避ける)。ちょうど 0℃ から始動した朝は、1℃ になるまで出ない。
   if (coolantC !== 0 && Number.isFinite(coolantC)) coolantSeen = true;
   if (coolantSeen) {
-    coldLevel = lampLevel(coldLevel, coolantC, [lampTh.coldMax]);
-    setLampColor(coldLampEl, COLD_COLORS[coldLevel]);
+    coolantLevel = tempLevel(coolantLevel, coolantC, [tempTh.coldMax, tempTh.hotYellow, tempTh.hotRed]);
+    setTempView(coolantView, `${Math.round(coolantC)}°`, COOLANT_COLORS[coolantLevel]);
   } else {
-    setLampColor(coldLampEl, LAMP_OFF);
+    setTempView(coolantView, '--°', TEMP_UNKNOWN);
   }
   if (atfValid && Number.isFinite(atfC)) {
-    atfLevel = lampLevel(atfLevel, atfC, [lampTh.atfYellow, lampTh.atfOrange, lampTh.atfRed]);
-    setLampColor(atfLampEl, ATF_COLORS[atfLevel]);
+    atfLevel = tempLevel(atfLevel, atfC, [tempTh.atfYellow, tempTh.atfOrange, tempTh.atfRed]);
+    setTempView(atfView, `${Math.round(atfC)}°`, ATF_COLORS[atfLevel]);
   } else {
     atfLevel = null;
-    setLampColor(atfLampEl, LAMP_OFF);
+    setTempView(atfView, '--°', TEMP_UNKNOWN);
   }
 }
 
-// --- スピードゲージ構築 ---
 export function buildSpeedGauge(svgId, cfg) {
   const svg = document.getElementById(svgId);
   const { cx, cy, r, min, max, unit, mj, mn, numSz, tkSz } = cfg;
@@ -534,8 +614,6 @@ export function buildSpeedGauge(svgId, cfg) {
   createGradientTrack(svg, cx, cy, throttleR, 10, ARC_START, ARC_END, '#020204', '#333345', '#020204');
   const thrArcEl = createBloom(svg, 'path', { d: '', fill: 'none', stroke: '#555', 'stroke-width': 8, 'stroke-linecap': 'round' }, 10, 0.3);
 
-  // THROTTLE label は unitY 確定後に配置
-  let thrLabel;
 
   // Shift position (左上、アークの外) — 枠付き
   const rangeX = cx - r - 10;
@@ -633,25 +711,18 @@ export function buildSpeedGauge(svgId, cfg) {
   const ut = svgEl(svg, 'text', { x: cx, y: unitY, class: 'g-unit', fill: '#fff', 'font-size': 28 });
   ut.textContent = unit;
 
-  // THROTTLE label (km/hの下)
-  thrLabel = svgEl(svg, 'text', { x: cx, y: unitY + 64, class: 'g-unit', fill: '#333', 'font-size': 24, 'text-anchor': 'middle' });
-  thrLabel.textContent = 'THROTTLE';
-  bloomText(thrLabel, 2.5, 0.4);
-
-  // COLD / ATF ランプ (THROTTLE の左右)。.g-unit は CSS で中央そろえなので、
-  // x には文字の中心を渡す。THROTTLE の半幅 52 + すき間 22 + 自分の半幅 (COLD 26 / ATF 20)。
-  coldLampEl = svgEl(svg, 'text', { x: cx - 100, y: unitY + 64, class: 'g-unit', fill: LAMP_OFF, 'font-size': 24, 'text-anchor': 'middle' });
-  coldLampEl.textContent = 'COLD';
-  bloomText(coldLampEl, 2.5, 0.4);
-  atfLampEl = svgEl(svg, 'text', { x: cx + 94, y: unitY + 64, class: 'g-unit', fill: LAMP_OFF, 'font-size': 24, 'text-anchor': 'middle' });
-  atfLampEl.textContent = 'ATF';
-  bloomText(atfLampEl, 2.5, 0.4);
+  // 水温・AT 油温 (km/h の下の段)。以前 THROTTLE の文字があった高さ。
+  tempCx = cx;
+  tempY = unitY + 56;
+  coolantView = createTempView(svg, 'coolant');
+  atfView = createTempView(svg, 'atf');
+  layoutTemps();
 
   // === ArcAnimator ===
   // スロットル (内側)
   thrAnimator = new ArcAnimator({
     cx, cy, r: throttleR, maxVal: 100, lerpSpeed: 0.4,
-    arcEl: thrArcEl, offColor: '#333', activeThreshold: 0.5, labelEl: thrLabel, dimZone: 5,
+    arcEl: thrArcEl, offColor: '#333', activeThreshold: 0.5, dimZone: 5,
   });
 
   // 速度 外側アーク ArcAnimator (速度色で描画、目盛りなし)
@@ -764,6 +835,6 @@ export function buildSpeedGauge(svgId, cfg) {
       if (!rpmRafId) rpmRafId = requestAnimationFrame(rpmLerp);
     },
     setDirect, setSpeedDirect, setThrDirect, restoreTransition,
-    getElements() { return { nm, rpmValEl, rpmUnitEl, thrLabel }; }
+    getElements() { return { nm, rpmValEl, rpmUnitEl }; }
   };
 }

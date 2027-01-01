@@ -168,7 +168,7 @@ func newApp(cfg Config) *App {
 		refuel:    fuel.NewDetector(refuelStatePath),
 		fuelEst:   fuel.NewEstimator(fuelEstimatePath, cfg.FuelTankL),
 		health:    health.NewMonitor(healthStatePath),
-		wifi:      newWiFiMonitor(checkWiFi),
+		wifi:      newWiFiMonitor(checkWiFi).withProbe(tcpProbe(cfg.WebhookURL)),
 		startedAt: time.Now(),
 	}
 
@@ -223,8 +223,12 @@ func (app *App) updateRealtimeData(data RealtimeData) {
 // getRealtimeData はリアルタイムデータのコピーを返す
 func (app *App) getRealtimeData() RealtimeData {
 	app.dataMu.RLock()
-	defer app.dataMu.RUnlock()
-	return app.latestData
+	d := app.latestData
+	app.dataMu.RUnlock()
+	// Wi-Fi アイコンの状態は OBD の読み取りと無関係に変わる。データを組み立てる
+	// 側 (CAN・ELM327・デモの 3 経路) に配らず、出口の 1 箇所で足す。
+	d.NetState = app.wifi.State()
+	return d
 }
 
 // sendMaintenanceStatusAsync はメンテナンス送信をバックグラウンドで実行する。
