@@ -416,7 +416,7 @@ const TEMP_FONT = 30;       // 数字の大きさ
 export const TEMP_DIGIT_H = 21.5;  // その大きさでの数字の高さ。アイコンをこの高さにそろえる
 const TEMP_CHAR_W = 16.25;  // その大きさでの 1 文字の幅 (等幅)
 const TEMP_GAP = 7;         // アイコンと数字のすき間
-const TEMP_SEP = 22;        // 水温と AT 油温の間
+const TEMP_SEP = 28;        // 水温と AT 油温の間 (22 だと 2 つがひとかたまりに見えた)
 let tempCx = 0;             // 2 つ合わせた並びの左右の中心
 let tempY = 0;              // 上下の中心
 
