@@ -95,9 +95,9 @@ func TestConfigEndpoint_LampThresholds(t *testing.T) {
 			"coolant_cold_lamp_max":  55,
 			"coolant_hot_yellow_min": 100,
 			"coolant_hot_red_min":    105,
-			"atf_lamp_yellow_min":    100,
+			"atf_lamp_yellow_min":    105,
 			"atf_lamp_orange_min":    110,
-			"atf_lamp_red_min":       120,
+			"atf_lamp_red_min":       115,
 		})
 	})
 	// 車の config.json には cold_max: 60 が書かれている。設定ファイルは OTA で

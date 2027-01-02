@@ -346,7 +346,9 @@ export function updateThrottle(pct) {
 //   水温 55℃: 減速時の燃料カットが出始めるあたり。冷えた始動のときだけ青くする
 //            (60〜80℃ を水色にした版は、温かい再始動でも毎回色が付いて不評だった)
 //   水温 100 / 105℃: 8〜10 月の 134 時間で 100℃ 以上は 0.16%、最高は 101℃
-//   AT 油温 100 / 110 / 120℃: 30 秒以上続いた走行が 13 本 / 3 本 / 0 本 (355 本中)
+//   AT 油温 105 / 110 / 115℃: 30 秒以上続いた走行が 8 本 / 3 本 / 1 本 (355 本中)。
+//            黄は「負荷の高い走りが続いている」の合図。100℃ は正常の上の端で、数分
+//            届いただけの走行まで黄になる。120℃ は一度も届いておらず、赤が出ない
 //
 // 2026-12-31 は THROTTLE の文字の左右に「COLD」「ATF」の文字ランプを置いていた。
 // 点くまで何も分からないので数字にし、場所を空けるために THROTTLE の文字は外した
@@ -355,7 +357,7 @@ const TEMP_UNKNOWN = '#333';    // 値がまだ無いとき。HOLD / LOCK の消
 const TEMP_HYST_C = 2;          // 境目でちらつかないよう、下がる側は 2℃ 余分に待つ
 const COOLANT_COLORS = [BLUE, GREEN, YELLOW, RED];
 const ATF_COLORS = [GREEN, YELLOW, ORANGE, RED];
-let tempTh = { coldMax: 55, hotYellow: 100, hotRed: 105, atfYellow: 100, atfOrange: 110, atfRed: 120 };
+let tempTh = { coldMax: 55, hotYellow: 100, hotRed: 105, atfYellow: 105, atfOrange: 110, atfRed: 115 };
 let coolantView = null;
 let atfView = null;
 let coolantLevel = null; // null = まだ決めていない (次の値で段をそのまま決める)
@@ -397,6 +399,7 @@ const TEMP_ICONS = {
   },
   atf: {
     box: [1, 23, 1, 23],
+    grow: 1.15, // 丸い歯車は、同じ高さだと温度計より小さく見える。少しだけ大きくする
     draw(g, extra) {
       svgEl(g, 'circle', { cx: 12, cy: 12, r: 7.6, fill: 'none', 'stroke-width': 2 + extra });
       for (let i = 0; i < 8; i++) {
@@ -410,7 +413,7 @@ const TEMP_ICONS = {
 };
 
 const TEMP_FONT = 30;       // 数字の大きさ
-const TEMP_DIGIT_H = 21.5;  // その大きさでの数字の高さ。アイコンをこの高さにそろえる
+export const TEMP_DIGIT_H = 21.5;  // その大きさでの数字の高さ。アイコンをこの高さにそろえる
 const TEMP_CHAR_W = 16.25;  // その大きさでの 1 文字の幅 (等幅)
 const TEMP_GAP = 7;         // アイコンと数字のすき間
 const TEMP_SEP = 22;        // 水温と AT 油温の間
@@ -419,8 +422,8 @@ let tempY = 0;              // 上下の中心
 
 // アイコン 1 つと数字 1 つを作る。位置は layoutTemps が決める。
 function createTempView(svg, kind) {
-  const { box, draw } = TEMP_ICONS[kind];
-  const scale = TEMP_DIGIT_H / (box[1] - box[0]);
+  const { box, draw, grow = 1 } = TEMP_ICONS[kind];
+  const scale = TEMP_DIGIT_H * grow / (box[1] - box[0]);
   // 線の色は g の stroke / fill を子が受け継ぐ。下敷き (にじみ) と本体の 2 枚重ね。
   // acc-dim で、起動中と OBD 未接続のあいだは文字と一緒に消える。
   const icon = svgEl(svg, 'g', { class: 'acc-dim', stroke: TEMP_UNKNOWN, fill: TEMP_UNKNOWN });
@@ -444,7 +447,8 @@ function layoutTemps() {
   views.forEach((v, i) => {
     if (v.x !== x) {
       v.x = x;
-      v.icon.setAttribute('transform', `translate(${x - v.box[2] * v.scale},${tempY - TEMP_DIGIT_H / 2 - v.box[0] * v.scale}) scale(${v.scale})`);
+      // 上下は、絵の中身の真ん中を数字の真ん中 (tempY) に合わせる
+      v.icon.setAttribute('transform', `translate(${x - v.box[2] * v.scale},${tempY - (v.box[0] + v.box[1]) / 2 * v.scale}) scale(${v.scale})`);
       const tx = x + v.iconW + TEMP_GAP;
       v.text.setAttribute('x', tx);
       if (v.text._bloom) v.text._bloom.setAttribute('x', tx); // bloomText が写すのは色だけ

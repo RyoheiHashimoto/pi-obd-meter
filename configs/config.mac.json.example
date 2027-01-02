@@ -25,9 +25,9 @@
     "hot_red_min": 105
   },
   "atf_lamp": {
-    "yellow_min": 100,
+    "yellow_min": 105,
     "orange_min": 110,
-    "red_min": 120
+    "red_min": 115
   },
   "oil_change": {
     "interval_km": 3000,

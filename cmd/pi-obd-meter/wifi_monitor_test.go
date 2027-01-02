@@ -89,13 +89,12 @@ func testNetMonitor(up, reach *atomic.Bool, probes *atomic.Int32) (*wifiMonitor,
 		probes.Add(1)
 		return reach.Load()
 	})
-	m.startedAt = clock
 	m.now = func() time.Time { return clock }
 	return m, &clock
 }
 
-// Wi-Fi アイコンの 3 状態。起動から 3 分は「探している」、過ぎたら消灯、
-// つながれば点灯。切れたら、最後につながっていた時刻から 3 分だけ探す。
+// Wi-Fi アイコンは 2 状態。ネットに出られれば点灯、それ以外は消灯。
+// ルーターにつながっただけ (IP はあるが外へ出られない) では点けない。
 func TestWiFiMonitor_State(t *testing.T) {
 	var up, reach atomic.Bool
 	var probes atomic.Int32
@@ -106,41 +105,31 @@ func TestWiFiMonitor_State(t *testing.T) {
 	}
 
 	step(0)
-	if got := m.State(); got != netStateSearching {
-		t.Errorf("起動直後: %q, want %q", got, netStateSearching)
-	}
-	step(2*time.Minute + 58*time.Second)
-	if got := m.State(); got != netStateSearching {
-		t.Errorf("起動 2 分 58 秒: %q, want %q", got, netStateSearching)
-	}
-	step(2 * time.Second)
 	if got := m.State(); got != netStateOff {
-		t.Errorf("起動 3 分: %q, want %q (待っても来ないので消灯)", got, netStateOff)
+		t.Errorf("起動直後: %q, want %q", got, netStateOff)
 	}
 
-	// ルーターにはつながったが、まだ外へ出られない
 	up.Store(true)
 	step(2 * time.Second)
 	if got := m.State(); got != netStateOff {
 		t.Errorf("IP はあるが外へ出られない: %q, want %q", got, netStateOff)
 	}
 
-	// 外へ出られるようになった
 	reach.Store(true)
 	step(2 * time.Second)
 	if got := m.State(); got != netStateOn {
 		t.Errorf("つながった: %q, want %q", got, netStateOn)
 	}
 
-	// 走行中に切れた。最後につながっていた時刻から 3 分は探す
 	up.Store(false)
-	step(10 * time.Second)
-	if got := m.State(); got != netStateSearching {
-		t.Errorf("切れた直後: %q, want %q", got, netStateSearching)
-	}
-	step(3 * time.Minute)
+	step(2 * time.Second)
 	if got := m.State(); got != netStateOff {
-		t.Errorf("切れて 3 分超: %q, want %q", got, netStateOff)
+		t.Errorf("切れた: %q, want %q", got, netStateOff)
+	}
+
+	var none *wifiMonitor
+	if got := none.State(); got != netStateOff {
+		t.Errorf("nil の State() = %q, want %q", got, netStateOff)
 	}
 }
 

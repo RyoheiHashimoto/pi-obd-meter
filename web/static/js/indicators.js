@@ -2,7 +2,7 @@
 // Indicators — 右パネル MAP メーター + 4行インジケーター
 // ============================================================
 
-import { addOffsetShadow, rampColor, HUE_MAX } from './gauge.js';
+import { addOffsetShadow, rampColor, HUE_MAX, TEMP_DIGIT_H } from './gauge.js';
 
 // SVG filter glow 無効化 (fake bloom で代替)
 function setFilter(_el, _v) { /* no-op */ }
@@ -614,26 +614,29 @@ export function createIndicators(panelEl) {
 
 // --- Wi-Fi アイコン (画面の右上の角) ---
 //
-// ネットに出られるかを 3 つの状態で出す (2027-01-01)。値は API の net_state。
-//   on        点灯 (緑)。更新の確認も記録の送信もできる
-//   searching 点滅。起動から、または切れてから 3 分以内で、まだ探している
-//   off       消灯 (暗い灰色)。待っても来ない (ルーターが寝ている、など)
+// ネットに出られるかを出す (2027-01-01)。値は API の net_state。
+//   on   点灯 (緑)。更新の確認も記録の送信もできる
+//   off  消灯 (暗い灰色)。出られない (ルーターが寝ている、まだつながっていない、など)
 // 2026-12-30、ルーターが寝ていて更新が届かず、記録も取り出せないことが 3 回あった。
 // 画面からは分からなかったので、ここに出す。
+// 最初は「探している間は点滅」もあったが、翌日に外した (Pi はつながるまでずっと
+// 探し続けるので、点滅を途中でやめても意味が変わらず、区別にならなかった)。
 //
 // 車の状態ではないので、OBD 未接続 (ACC) のあいだも消さない。起動アニメの間だけ隠す。
-// 置き場所はバキューム計の円の外側。#rg の viewBox は x=-30〜240 なので、右端から
-// 6 空けた 40 角は x=194〜234。
+// 大きさは、速度の下の温度のアイコンと同じ高さ (絵の中身で 21.5)。置き場所は
+// バキューム計の円の外側で、絵の右端と上端を画面の端から 6 空ける。
+// #rg の viewBox は x=-30〜240。
 const NET_ON = '#69f0ae';
 const NET_OFF = '#333';
-const NET_ICON_SIZE = 40;
+const NET_BOX = [4.2, 21, 1.4, 22.6]; // 絵の中身が占める範囲 (上, 下, 左, 右)。24x24 の枠の中
+const NET_SCALE = TEMP_DIGIT_H / (NET_BOX[1] - NET_BOX[0]);
 let netIconEl = null;
 let netShown = null;
 
 function createNetIcon(svg) {
   const g = svgEl(svg, 'g', {
     class: 'net-icon', stroke: NET_OFF, fill: NET_OFF,
-    transform: `translate(${240 - 6 - NET_ICON_SIZE}, 6) scale(${NET_ICON_SIZE / 24})`,
+    transform: `translate(${240 - 6 - NET_BOX[3] * NET_SCALE}, ${6 - NET_BOX[0] * NET_SCALE}) scale(${NET_SCALE})`,
   });
   // 下敷き (にじみ) と本体の 2 枚重ね。色は g の stroke / fill を受け継ぐ
   for (const [opacity, extra] of [[0.35, 2.2], [1, 0]]) {
@@ -649,10 +652,9 @@ function createNetIcon(svg) {
 function updateNetIcon(state) {
   if (!netIconEl || state === netShown) return;
   netShown = state;
-  const color = state === 'off' ? NET_OFF : NET_ON;
+  const color = state === 'on' ? NET_ON : NET_OFF;
   netIconEl.setAttribute('stroke', color);
   netIconEl.setAttribute('fill', color);
-  netIconEl.classList.toggle('net-blink', state === 'searching');
 }
 
 // MAP 直接アニメーション（起動アニメ用）

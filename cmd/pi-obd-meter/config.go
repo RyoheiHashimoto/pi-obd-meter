@@ -24,7 +24,8 @@ type CoolantTempConfig struct {
 }
 
 // ATFLampConfig は AT 油温の表示を黄・橙・赤にする温度。
-// 既定値は internal/can の ATFLevel (100 / 110 / 120) と同じ。
+// 既定値は 105 / 110 / 115 (api.go)。internal/can の ATFLevel (100 / 110 / 120) は
+// 2 画面目用の別の区分で、こちらとは境目が違う。
 type ATFLampConfig struct {
 	YellowMin int `json:"yellow_min"` // これ以上で黄
 	OrangeMin int `json:"orange_min"` // これ以上で橙
@@ -211,7 +212,7 @@ type RealtimeData struct {
 	Notification   string  `json:"notification,omitempty"`
 	OBDConnected   bool    `json:"obd_connected"`
 	WiFiConnected  bool    `json:"wifi_connected"`
-	NetState       string  `json:"net_state"` // Wi-Fi アイコン: on / searching / off (wifiMonitor.State)
+	NetState       string  `json:"net_state"` // Wi-Fi アイコン: on / off (wifiMonitor.State)
 	PendingCount   int     `json:"pending_count"`
 	SendSending    bool    `json:"send_sending"`
 }

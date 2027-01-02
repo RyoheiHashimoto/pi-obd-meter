@@ -167,18 +167,18 @@ OTA からも更新できないため、UI の更新が車に届かない状態�
 ```json
 {
   "atf_lamp": {
-    "yellow_min": 100,
+    "yellow_min": 105,
     "orange_min": 110,
-    "red_min": 120
+    "red_min": 115
   }
 }
 ```
 
 | フィールド | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `yellow_min` | int | `100` | これ以上で黄 (°C) |
+| `yellow_min` | int | `105` | これ以上で黄 (°C) |
 | `orange_min` | int | `110` | これ以上で橙 (°C) |
-| `red_min` | int | `120` | これ以上で赤 (°C) |
+| `red_min` | int | `115` | これ以上で赤 (°C) |
 
 ---
 

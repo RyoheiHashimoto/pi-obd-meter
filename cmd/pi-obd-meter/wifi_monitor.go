@@ -21,18 +21,16 @@ const (
 	// netProbeEvery は、つながっている間の確認の間隔。切れている間は
 	// wifiCheckInterval ごとに確かめ、つながった瞬間を早く拾う。
 	netProbeEvery = 30 * time.Second
-	// netSearchWindow は、つながっていないときに「探している」と見なす長さ。
-	// 起動から、または最後につながっていた時刻から数える。ふだんは起動から
-	// 2 分以内につながるので、3 分たっても来なければ待っても来ない
-	// (ルーターが寝ている、など) と見て消灯にする。
-	netSearchWindow = 3 * time.Minute
 )
 
 // 画面の Wi-Fi アイコンの状態 (RealtimeData.NetState)。
+//
+// 2027-01-01 に入れたときは「探している」(起動から 3 分以内は点滅) もあったが、
+// 翌日に外した。Pi はつながるまでずっと探し続けるので、3 分で点滅をやめても
+// 探すのをやめたわけではなく、区別に意味が無かった。
 const (
-	netStateOn        = "on"        // ネットに出られる → 点灯
-	netStateSearching = "searching" // まだ探している → 点滅
-	netStateOff       = "off"       // 待っても来ない → 消灯
+	netStateOn  = "on"  // ネットに出られる → 点灯
+	netStateOff = "off" // 出られない → 消灯
 )
 
 // wifiMonitor はネットワークが使えるかを、表示の流れとは別の goroutine で調べておく。
@@ -58,16 +56,14 @@ type wifiMonitor struct {
 	// ルーターにはつながっているのに外へ出られない場合も真になる。更新の確認も
 	// 記録の送信も、外へ出られて初めてできる。
 	// probe が nil なら確かめる先が無いので、Up をそのまま使う。
-	probe      func() bool
-	online     atomic.Bool
-	lastProbe  time.Time    // run の goroutine だけが触る
-	lastOnline atomic.Int64 // 最後につながっていた時刻 (UnixNano)。0 = まだ一度も
-	startedAt  time.Time
-	now        func() time.Time
+	probe     func() bool
+	online    atomic.Bool
+	lastProbe time.Time // run の goroutine だけが触る
+	now       func() time.Time
 }
 
 func newWiFiMonitor(check func() bool) *wifiMonitor {
-	return &wifiMonitor{check: check, startedAt: time.Now(), now: time.Now}
+	return &wifiMonitor{check: check, now: time.Now}
 }
 
 // withProbe は「ネットに出られるか」の確かめ方を差し込む。
@@ -123,18 +119,8 @@ func (m *wifiMonitor) Online() bool {
 
 // State は画面の Wi-Fi アイコンの状態を返す。
 func (m *wifiMonitor) State() string {
-	if m == nil {
-		return netStateOff
-	}
 	if m.Online() {
 		return netStateOn
-	}
-	since := m.startedAt
-	if t := m.lastOnline.Load(); t != 0 {
-		since = time.Unix(0, t)
-	}
-	if m.now().Sub(since) < netSearchWindow {
-		return netStateSearching
 	}
 	return netStateOff
 }
@@ -163,9 +149,6 @@ func (m *wifiMonitor) refreshOnline(up bool) {
 	default:
 		m.lastProbe = now
 		online = m.probe()
-	}
-	if online {
-		m.lastOnline.Store(m.now().UnixNano())
 	}
 	m.online.Store(online)
 }

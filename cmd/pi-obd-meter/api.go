@@ -201,13 +201,13 @@ func (app *App) buildMux() *http.ServeMux {
 		}
 		atfLamp := app.cfg.ATFLamp
 		if atfLamp.YellowMin <= 0 {
-			atfLamp.YellowMin = 100
+			atfLamp.YellowMin = 105
 		}
 		if atfLamp.OrangeMin <= 0 {
 			atfLamp.OrangeMin = 110
 		}
 		if atfLamp.RedMin <= 0 {
-			atfLamp.RedMin = 120
+			atfLamp.RedMin = 115
 		}
 		writeJSON(w, configResponse{
 			MaxSpeedKmh:        app.cfg.MaxSpeedKmh,
