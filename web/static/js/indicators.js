@@ -624,19 +624,20 @@ export function createIndicators(panelEl) {
 //
 // 車の状態ではないので、OBD 未接続 (ACC) のあいだも消さない。起動アニメの間だけ隠す。
 // 大きさは、速度の下の温度のアイコンと同じ高さ (絵の中身で 21.5)。置き場所は
-// バキューム計の円の外側で、絵の右端と上端を画面の端から 6 空ける。
+// バキューム計の円の外側で、絵の右端と上端を画面の端から NET_MARGIN 空ける。
 // #rg の viewBox は x=-30〜240。
 const NET_ON = '#69f0ae';
 const NET_OFF = '#333';
 const NET_BOX = [4.2, 21, 1.4, 22.6]; // 絵の中身が占める範囲 (上, 下, 左, 右)。24x24 の枠の中
 const NET_SCALE = TEMP_DIGIT_H / (NET_BOX[1] - NET_BOX[0]);
+const NET_MARGIN = 11; // 画面の右端・上端からの空き。角に寄りすぎて見えたので 6 から少し内へ (2027-01-02)
 let netIconEl = null;
 let netShown = null;
 
 function createNetIcon(svg) {
   const g = svgEl(svg, 'g', {
     class: 'net-icon', stroke: NET_OFF, fill: NET_OFF,
-    transform: `translate(${240 - 6 - NET_BOX[3] * NET_SCALE}, ${6 - NET_BOX[0] * NET_SCALE}) scale(${NET_SCALE})`,
+    transform: `translate(${240 - NET_MARGIN - NET_BOX[3] * NET_SCALE}, ${NET_MARGIN - NET_BOX[0] * NET_SCALE}) scale(${NET_SCALE})`,
   });
   // 下敷き (にじみ) と本体の 2 枚重ね。色は g の stroke / fill を受け継ぐ
   for (const [opacity, extra] of [[0.35, 2.2], [1, 0]]) {
